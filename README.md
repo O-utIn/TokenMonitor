@@ -27,7 +27,7 @@
   - Windows 10 / 11（可单文件发布为独立 `.exe`）
 - **从源码构建（开发者）**：
   - Windows 10 / 11
-  - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+  - [.NET 8 SDK](https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0)（若提示 `No .NET SDKs were found`，可在 PowerShell 执行 `winget install Microsoft.DotNet.SDK.8` 安装，安装后需**重开 PowerShell**）
 
 ## 快速开始
 
