@@ -16,7 +16,7 @@ public static class IconHelper
             g.Clear(System.Drawing.Color.Transparent);
 
             // Outer rounded badge
-            using var bgBrush = new LinearGradientBrush(
+            using var bgBrush = new System.Drawing.Drawing2D.LinearGradientBrush(
                 new Rectangle(0, 0, 32, 32),
                 System.Drawing.Color.FromArgb(255, 59, 130, 246),
                 System.Drawing.Color.FromArgb(255, 79, 70, 229),
