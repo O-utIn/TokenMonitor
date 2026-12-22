@@ -17,18 +17,37 @@
 
 ## 环境要求
 
+### macOS 版
 - **直接运行（普通用户）**：
-  - macOS 14.0 及更高版本（直接下载发布版 `TokenMonitor.app` 即可运行，无需安装 Xcode 或 Swift）
+  - macOS 14.0 及更高版本（前往 [Releases](https://github.com/O-utIn/TokenMonitor/releases) 页面下载发布版 `TokenMonitor.zip`，解压后即可直接运行 `TokenMonitor.app`，无需安装 Xcode 或 Swift）
 - **从源码构建（开发者）**：
   - macOS 14.0 及更高版本
   - Swift 5.9+ / Xcode Command Line Tools（如未安装，可在终端执行 `xcode-select --install` 获取，无需安装完整版 Xcode）
 
+### Windows 版（位于 `windows/TokenMonitor/`）
+- **直接运行（普通用户）**：
+  - Windows 10 / 11（可单文件发布为独立 `.exe`）
+- **从源码构建（开发者）**：
+  - Windows 10 / 11
+  - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+
 ## 快速开始
 
+### macOS
 ```bash
 git clone https://github.com/O-utIn/TokenMonitor.git
 cd TokenMonitor
 ./build_app.sh && open TokenMonitor.app
+```
+
+### Windows
+```powershell
+git clone https://github.com/O-utIn/TokenMonitor.git
+cd TokenMonitor\windows\TokenMonitor
+dotnet run
+
+# 或发布为单文件独立可执行程序（无需目标机器安装 .NET）
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
 ## 自定义工具配置
