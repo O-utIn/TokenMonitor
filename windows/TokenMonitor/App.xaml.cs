@@ -16,7 +16,10 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
 
         _store = new MonitorStore();
-        _hudWindow = new FloatingHudWindow(_store, OpenSettings);
+        _hudWindow = new FloatingHudWindow(_store, OpenSettings)
+        {
+            Icon = IconHelper.CreateWindowIcon()
+        };
 
         InitializeTrayIcon();
         _hudWindow.Show();
@@ -24,7 +27,15 @@ public partial class App : System.Windows.Application
 
     private void InitializeTrayIcon()
     {
-        var menu = new Forms.ContextMenuStrip();
+        var menu = new Forms.ContextMenuStrip
+        {
+            ShowImageMargin = false,
+            BackColor = Color.FromArgb(24, 26, 32),
+            ForeColor = Color.FromArgb(243, 244, 246),
+            Font = new Font("Microsoft YaHei UI", 9.5f),
+            Renderer = new DarkMenuRenderer()
+        };
+
         menu.Items.Add("显示 / 隐藏浮窗", null, (_, _) => ToggleHud());
         menu.Items.Add("立即刷新", null, async (_, _) =>
         {
@@ -41,7 +52,7 @@ public partial class App : System.Windows.Application
         _trayIcon = new Forms.NotifyIcon
         {
             Text = "TokenMonitor - AI 用量监控",
-            Icon = SystemIcons.Application,
+            Icon = IconHelper.CreateTrayIcon(),
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -73,7 +84,10 @@ public partial class App : System.Windows.Application
         if (_store is null) return;
         if (_settingsWindow is null || !_settingsWindow.IsLoaded)
         {
-            _settingsWindow = new SettingsWindow(_store);
+            _settingsWindow = new SettingsWindow(_store)
+            {
+                Icon = IconHelper.CreateWindowIcon()
+            };
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }
         _settingsWindow.Show();
@@ -96,5 +110,32 @@ public partial class App : System.Windows.Application
         _store?.Dispose();
         _trayIcon?.Dispose();
         base.OnExit(e);
+    }
+
+    private sealed class DarkMenuRenderer : Forms.ToolStripProfessionalRenderer
+    {
+        public DarkMenuRenderer() : base(new DarkColorTable()) { }
+
+        protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = Color.FromArgb(243, 244, 246);
+            base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderSeparator(Forms.ToolStripSeparatorRenderEventArgs e)
+        {
+            var g = e.Graphics;
+            var y = e.Item.Height / 2;
+            using var pen = new Pen(Color.FromArgb(45, 255, 255, 255));
+            g.DrawLine(pen, 8, y, e.Item.Width - 8, y);
+        }
+    }
+
+    private sealed class DarkColorTable : Forms.ProfessionalColorTable
+    {
+        public override Color MenuBorder => Color.FromArgb(55, 60, 72);
+        public override Color MenuItemBorder => Color.Transparent;
+        public override Color MenuItemSelected => Color.FromArgb(59, 130, 246);
+        public override Color ToolStripDropDownBackground => Color.FromArgb(24, 26, 32);
     }
 }

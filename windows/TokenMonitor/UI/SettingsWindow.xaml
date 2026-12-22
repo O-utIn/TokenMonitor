@@ -3,63 +3,130 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TokenMonitor 设置"
         Width="560"
-        Height="620"
+        Height="640"
         WindowStartupLocation="CenterScreen"
         Background="#111318"
-        Foreground="#F3F4F6">
+        Foreground="#F3F4F6"
+        FontFamily="Microsoft YaHei UI, Segoe UI">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+    <Window.Resources>
+        <Style x:Key="ModernButton" TargetType="Button">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3B82F6"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ModernButton}">
+            <Setter Property="Background" Value="#232732"/>
+            <Setter Property="Foreground" Value="#E5E7EB"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2E3342"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ModernInput" TargetType="TextBox">
+            <Setter Property="Background" Value="#181B22"/>
+            <Setter Property="Foreground" Value="#F3F4F6"/>
+            <Setter Property="CaretBrush" Value="#F3F4F6"/>
+            <Setter Property="BorderBrush" Value="#2A2F3D"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+    </Window.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
         <StackPanel>
-            <TextBlock Text="内置工具监控" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-            <StackPanel x:Name="BuiltInListPanel" Margin="0,0,0,16"/>
-
-            <Border Height="1" Background="#26FFFFFF" Margin="0,0,0,16"/>
-
-            <TextBlock Text="DeepSeek API Key" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
-            <TextBlock Text="用于查询 DeepSeekHarness 账户余额（保存至 ~/.config/tokenmonitor/deepseek_api_key）"
-                       Foreground="#9CA3AF" FontSize="11.5" Margin="0,0,0,8"/>
-            <Grid Margin="0,0,0,16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <PasswordBox x:Name="DeepSeekKeyBox" Padding="8,6" Background="#1C1F26" Foreground="#F3F4F6" BorderBrush="#33FFFFFF"/>
-                <Button Grid.Column="1" Content="保存 Key" Click="SaveDeepSeekKey_Click" Margin="8,0,0,0" Padding="14,6"/>
-            </Grid>
-
-            <Border Height="1" Background="#26FFFFFF" Margin="0,0,0,16"/>
-
-            <TextBlock Text="自定义工具" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-            <StackPanel x:Name="CustomListPanel" Margin="0,0,0,12"/>
-
-            <Border Background="#18FFFFFF" CornerRadius="10" Padding="12">
+            <!-- 内置工具监控 -->
+            <Border Background="#181B22" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="新增 / 更新自定义工具" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <TextBlock Text="内置工具监控" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                    <StackPanel x:Name="BuiltInListPanel"/>
+                </StackPanel>
+            </Border>
 
-                    <TextBlock Text="ID (如 opencode)" FontSize="11.5" Foreground="#9CA3AF"/>
-                    <TextBox x:Name="CustomIdBox" Margin="0,2,0,8" Padding="6,5" Background="#1C1F26" Foreground="#F3F4F6" BorderBrush="#33FFFFFF"/>
+            <!-- DeepSeek API Key -->
+            <Border Background="#181B22" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="DeepSeek API Key" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <TextBlock Text="用于查询 DeepSeekHarness 账户余额（保存至 ~/.config/tokenmonitor/deepseek_api_key）"
+                               Foreground="#9CA3AF" FontSize="11.5" Margin="0,0,0,10"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <PasswordBox x:Name="DeepSeekKeyBox" Padding="8,6" Background="#111318" Foreground="#F3F4F6" BorderBrush="#2A2F3D"/>
+                        <Button Grid.Column="1" Content="保存 Key" Style="{StaticResource ModernButton}" Click="SaveDeepSeekKey_Click" Margin="10,0,0,0"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
 
-                    <TextBlock Text="显示名称" FontSize="11.5" Foreground="#9CA3AF"/>
-                    <TextBox x:Name="CustomNameBox" Margin="0,2,0,8" Padding="6,5" Background="#1C1F26" Foreground="#F3F4F6" BorderBrush="#33FFFFFF"/>
+            <!-- 自定义工具 -->
+            <Border Background="#181B22" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel>
+                    <TextBlock Text="自定义工具" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <StackPanel x:Name="CustomListPanel" Margin="0,0,0,12"/>
 
-                    <TextBlock Text="进程关键字 (逗号分隔)" FontSize="11.5" Foreground="#9CA3AF"/>
-                    <TextBox x:Name="CustomKeywordsBox" Margin="0,2,0,8" Padding="6,5" Background="#1C1F26" Foreground="#F3F4F6" BorderBrush="#33FFFFFF"/>
+                    <Border Background="#12141A" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12">
+                        <StackPanel>
+                            <TextBlock Text="新增 / 更新自定义工具" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
 
-                    <TextBlock Text="配额命令 (可选，输出 JSON)" FontSize="11.5" Foreground="#9CA3AF"/>
-                    <TextBox x:Name="CustomCommandBox" Margin="0,2,0,8" Padding="6,5" Background="#1C1F26" Foreground="#F3F4F6" BorderBrush="#33FFFFFF"/>
+                            <TextBlock Text="ID (如 opencode)" FontSize="11.5" Foreground="#9CA3AF"/>
+                            <TextBox x:Name="CustomIdBox" Style="{StaticResource ModernInput}" Margin="0,3,0,8"/>
 
-                    <TextBlock Text="配额文件路径 (可选，支持 ~/)" FontSize="11.5" Foreground="#9CA3AF"/>
-                    <TextBox x:Name="CustomFileBox" Margin="0,2,0,8" Padding="6,5" Background="#1C1F26" Foreground="#F3F4F6" BorderBrush="#33FFFFFF"/>
+                            <TextBlock Text="显示名称" FontSize="11.5" Foreground="#9CA3AF"/>
+                            <TextBox x:Name="CustomNameBox" Style="{StaticResource ModernInput}" Margin="0,3,0,8"/>
 
-                    <TextBlock Text="模型名称 (可选)" FontSize="11.5" Foreground="#9CA3AF"/>
-                    <TextBox x:Name="CustomModelBox" Margin="0,2,0,10" Padding="6,5" Background="#1C1F26" Foreground="#F3F4F6" BorderBrush="#33FFFFFF"/>
+                            <TextBlock Text="进程关键字 (逗号分隔)" FontSize="11.5" Foreground="#9CA3AF"/>
+                            <TextBox x:Name="CustomKeywordsBox" Style="{StaticResource ModernInput}" Margin="0,3,0,8"/>
 
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="测试配额命令 / 文件" Click="TestCustomQuota_Click" Padding="12,6" Margin="0,0,8,0"/>
-                        <Button Content="保存自定义工具" Click="SaveCustomTool_Click" Padding="14,6"/>
-                    </StackPanel>
+                            <TextBlock Text="配额命令 (可选，输出 JSON)" FontSize="11.5" Foreground="#9CA3AF"/>
+                            <TextBox x:Name="CustomCommandBox" Style="{StaticResource ModernInput}" Margin="0,3,0,8"/>
 
-                    <TextBlock x:Name="TestResultText" Foreground="#9CA3AF" FontSize="11.5" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="配额文件路径 (可选，支持 ~/)" FontSize="11.5" Foreground="#9CA3AF"/>
+                            <TextBox x:Name="CustomFileBox" Style="{StaticResource ModernInput}" Margin="0,3,0,8"/>
+
+                            <TextBlock Text="模型名称 (可选)" FontSize="11.5" Foreground="#9CA3AF"/>
+                            <TextBox x:Name="CustomModelBox" Style="{StaticResource ModernInput}" Margin="0,3,0,12"/>
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="测试配额命令 / 文件" Style="{StaticResource SecondaryButton}" Click="TestCustomQuota_Click" Margin="0,0,8,0"/>
+                                <Button Content="保存自定义工具" Style="{StaticResource ModernButton}" Click="SaveCustomTool_Click"/>
+                            </StackPanel>
+
+                            <TextBlock x:Name="TestResultText" Foreground="#9CA3AF" FontSize="11.5" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
         </StackPanel>
