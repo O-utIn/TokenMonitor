@@ -1,0 +1,237 @@
+import SwiftUI
+
+struct FloatingHUDView: View {
+    @ObservedObject var store: MonitorStore
+    var onHide: () -> Void
+    var onOpenSettings: () -> Void = {}
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            if !store.isCollapsed {
+                Divider()
+                    .opacity(0.35)
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 8) {
+                        ForEach(store.snapshots) { item in
+                            ToolCardView(snapshot: item)
+                        }
+                    }
+                    .padding(10)
+                }
+                .frame(minHeight: 220, idealHeight: 310, maxHeight: 380)
+
+                Divider()
+                    .opacity(0.35)
+
+                footerBar
+            }
+        }
+        .frame(width: 310)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.white.opacity(0.18), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.28), radius: 16, x: 0, y: 8)
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "gauge.with.dots.needle.67percent")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.blue)
+
+            Text("TokenMonitor")
+                .font(.system(size: 13, weight: .semibold))
+
+            if store.runningCount > 0 {
+                Text("\(store.runningCount) 运行中")
+                    .font(.system(size: 10, weight: .medium))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.blue.opacity(0.2))
+                    .foregroundStyle(.blue)
+                    .clipShape(Capsule())
+            } else {
+                Text("\(store.activeCount)/\(store.snapshots.count) 在线")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button {
+                Task { await store.refreshAll() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11, weight: .medium))
+                    .rotationEffect(.degrees(store.isRefreshing ? 360 : 0))
+                    .animation(store.isRefreshing ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: store.isRefreshing)
+            }
+            .buttonStyle(.plain)
+            .help("立即刷新")
+
+            Button {
+                onOpenSettings()
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .help("设置")
+
+            Button {
+                onHide()
+            } label: {
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .help("收起到右上角菜单栏")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+    }
+
+    private var footerBar: some View {
+        HStack {
+            Text("更新于 \(store.lastRefreshDate.formatted(date: .omitted, time: .shortened))")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+    }
+}
+
+struct ToolCardView: View {
+    let snapshot: ToolSnapshot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(snapshot.accentColor.opacity(0.16))
+                        .frame(width: 26, height: 26)
+                    Image(systemName: snapshot.iconName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(snapshot.accentColor)
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(snapshot.name)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                        if let model = snapshot.quota?.modelName, !model.isEmpty {
+                            Text(model)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    if let summary = snapshot.taskSummary, !summary.isEmpty {
+                        Text(summary)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                HStack(spacing: 4) {
+                    Image(systemName: snapshot.taskState.symbolName)
+                        .font(.system(size: 10))
+                    Text(snapshot.taskState.label)
+                        .font(.system(size: 10, weight: .medium))
+                }
+                .foregroundStyle(snapshot.taskState.color)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(snapshot.taskState.color.opacity(0.12))
+                .clipShape(Capsule())
+            }
+
+            if let quota = snapshot.quota {
+                if let subQuotas = quota.subQuotas, !subQuotas.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(subQuotas) { sub in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(sub.label)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                    if let reset = sub.resetDescription {
+                                        Text("· \(reset)")
+                                            .font(.system(size: 9.5))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text("\(Int(sub.remainingPercent))%")
+                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(sub.remainingPercent < 20 ? .red : .primary)
+                                }
+
+                                GeometryReader { geo in
+                                    let ratio = min(max(sub.remainingPercent / 100.0, 0), 1)
+                                    ZStack(alignment: .leading) {
+                                        Capsule()
+                                            .fill(Color.primary.opacity(0.1))
+                                        Capsule()
+                                            .fill(ratio < 0.2 ? Color.red : snapshot.accentColor)
+                                            .frame(width: max(geo.size.width * ratio, 4))
+                                    }
+                                }
+                                .frame(height: 5)
+                            }
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(quota.primaryDisplayText)
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.primary)
+                            if let reset = quota.resetDescription {
+                                Text("· \(reset)")
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if let ratio = quota.remainingRatio {
+                                Text("\(Int(ratio * 100))%")
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(ratio < 0.2 ? .red : .secondary)
+                            }
+                        }
+
+                        if let ratio = quota.remainingRatio {
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color.primary.opacity(0.1))
+                                    Capsule()
+                                        .fill(ratio < 0.2 ? Color.red : snapshot.accentColor)
+                                        .frame(width: max(geo.size.width * ratio, 4))
+                                }
+                            }
+                            .frame(height: 5)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(9)
+        .background(Color.primary.opacity(0.05))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}

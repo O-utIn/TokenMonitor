@@ -1,0 +1,5 @@
+.build/
+TokenMonitor.app/
+.DS_Store
+*.xcuserstate
+*.xcuserdatad/
