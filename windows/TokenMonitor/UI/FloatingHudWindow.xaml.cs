@@ -186,7 +186,7 @@ public partial class FloatingHudWindow : Window
 
             if (quota.RemainingRatio is { } ratio)
             {
-                root.Children.Add(new ProgressBar
+                root.Children.Add(new System.Windows.Controls.ProgressBar
                 {
                     Minimum = 0,
                     Maximum = 1,
