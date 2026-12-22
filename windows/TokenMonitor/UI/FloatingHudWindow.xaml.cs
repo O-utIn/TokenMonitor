@@ -13,7 +13,6 @@ public partial class FloatingHudWindow : Window
 {
     private readonly MonitorStore _store;
     private readonly Action _openSettings;
-    private bool _isCollapsed;
 
     public FloatingHudWindow(MonitorStore store, Action openSettings)
     {
@@ -21,7 +20,6 @@ public partial class FloatingHudWindow : Window
         _store = store;
         _openSettings = openSettings;
 
-        // Position near top-right of primary work area
         var workArea = SystemParameters.WorkArea;
         Left = workArea.Right - Width - 16;
         Top = workArea.Top + 16;
@@ -43,22 +41,31 @@ public partial class FloatingHudWindow : Window
         await _store.RefreshAllAsync();
     }
 
-    private void CollapseButton_Click(object sender, RoutedEventArgs e)
-    {
-        _isCollapsed = !_isCollapsed;
-        CardsContainer.Visibility = _isCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        CollapseButton.Content = _isCollapsed ? "▸" : "▾";
-    }
-
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => _openSettings();
 
     private void HideButton_Click(object sender, RoutedEventArgs e) => Hide();
 
     private void RenderSnapshots()
     {
+        var runningCount = _store.Snapshots.Count(s => s.TaskState == ToolTaskState.Running);
+        var activeCount = _store.Snapshots.Count(s => s.TaskState != ToolTaskState.NotStarted);
+
+        if (runningCount > 0)
+        {
+            StatusPill.Background = BrushFromHex("#333B82F6");
+            StatusPillText.Foreground = BrushFromHex("#60A5FA");
+            StatusPillText.Text = $"{runningCount} 运行中";
+        }
+        else
+        {
+            StatusPill.Background = System.Windows.Media.Brushes.Transparent;
+            StatusPillText.Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush");
+            StatusPillText.Text = $"{activeCount}/{_store.Snapshots.Count} 在线";
+        }
+
         LastUpdatedText.Text = _store.IsRefreshing
-            ? "刷新中..."
-            : _store.LastRefreshDate.ToString("HH:mm:ss");
+            ? "正在刷新..."
+            : $"更新于 {_store.LastRefreshDate:HH:mm}";
 
         CardsContainer.Children.Clear();
 
@@ -68,8 +75,8 @@ public partial class FloatingHudWindow : Window
             {
                 Text = "暂无启用的监控工具，请在设置中开启。",
                 Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
-                FontSize = 12,
-                Margin = new Thickness(4, 6, 4, 6)
+                FontSize = 11.5,
+                Margin = new Thickness(4, 8, 4, 8)
             });
             return;
         }
@@ -83,156 +90,212 @@ public partial class FloatingHudWindow : Window
     private UIElement BuildToolCard(ToolSnapshot snap)
     {
         var accentBrush = BrushFromHex(snap.AccentHex);
+        var accentBgBrush = BrushFromHexWithAlpha(snap.AccentHex, 0x28);
         var stateBrush = BrushFromHex(snap.TaskState.GetColorHex());
+        var stateBgBrush = BrushFromHexWithAlpha(snap.TaskState.GetColorHex(), 0x20);
 
         var card = new Border
         {
-            Background = (System.Windows.Media.Brush)FindResource("HudCardBrush"),
-            BorderBrush = (System.Windows.Media.Brush)FindResource("HudBorderBrush"),
+            Background = BrushFromHex("#0DFFFFFF"),
+            BorderBrush = BrushFromHex("#18FFFFFF"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(10),
+            Padding = new Thickness(9),
             Margin = new Thickness(0, 0, 0, 8)
         };
 
         var root = new StackPanel();
 
-        // Top row: Name + State badge
+        // Top row: 26x26 Icon + Name/Model/Summary + State Capsule Badge
         var topGrid = new Grid();
+        topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var titlePanel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-        titlePanel.Children.Add(new Border
+        var iconBox = new Border
         {
-            Width = 8,
-            Height = 8,
-            CornerRadius = new CornerRadius(4),
-            Background = accentBrush,
+            Width = 26,
+            Height = 26,
+            CornerRadius = new CornerRadius(7),
+            Background = accentBgBrush,
+            Margin = new Thickness(0, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 7, 0)
-        });
-        titlePanel.Children.Add(new TextBlock
+            Child = new Ellipse
+            {
+                Width = 8,
+                Height = 8,
+                Fill = accentBrush,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        topGrid.Children.Add(iconBox);
+
+        var middleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var titleRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        titleRow.Children.Add(new TextBlock
         {
             Text = snap.Name,
             Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
-            FontSize = 12.5,
+            FontSize = 12,
             FontWeight = FontWeights.SemiBold
         });
-        topGrid.Children.Add(titlePanel);
-
-        var stateBadge = new StackPanel
+        if (!string.IsNullOrWhiteSpace(snap.Quota?.ModelName))
         {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = snap.Quota.ModelName,
+                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                FontSize = 9.5,
+                Margin = new Thickness(5, 2, 0, 0)
+            });
+        }
+        middleStack.Children.Add(titleRow);
+
+        if (!string.IsNullOrWhiteSpace(snap.TaskSummary))
+        {
+            middleStack.Children.Add(new TextBlock
+            {
+                Text = snap.TaskSummary,
+                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                FontSize = 10,
+                Margin = new Thickness(0, 1, 0, 0)
+            });
+        }
+        Grid.SetColumn(middleStack, 1);
+        topGrid.Children.Add(middleStack);
+
+        var stateBadge = new Border
+        {
+            Background = stateBgBrush,
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(6, 3, 6, 3),
             VerticalAlignment = VerticalAlignment.Center
         };
-        stateBadge.Children.Add(new Ellipse
+        var badgeContent = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        badgeContent.Children.Add(new Ellipse
         {
             Width = 6,
             Height = 6,
             Fill = stateBrush,
-            Margin = new Thickness(0, 0, 5, 0)
+            Margin = new Thickness(0, 0, 4, 0),
+            VerticalAlignment = VerticalAlignment.Center
         });
-        stateBadge.Children.Add(new TextBlock
+        badgeContent.Children.Add(new TextBlock
         {
             Text = snap.TaskState.GetLabel(),
             Foreground = stateBrush,
-            FontSize = 11
+            FontSize = 10,
+            FontWeight = FontWeights.Medium
         });
-        Grid.SetColumn(stateBadge, 1);
+        stateBadge.Child = badgeContent;
+        Grid.SetColumn(stateBadge, 2);
         topGrid.Children.Add(stateBadge);
-        root.Children.Add(topGrid);
 
-        // Task summary
-        if (!string.IsNullOrWhiteSpace(snap.TaskSummary))
-        {
-            root.Children.Add(new TextBlock
-            {
-                Text = snap.TaskSummary,
-                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
-                FontSize = 11,
-                Margin = new Thickness(0, 3, 0, 0)
-            });
-        }
+        root.Children.Add(topGrid);
 
         // Quota section
         if (snap.Quota is { } quota)
         {
-            var quotaRow = new Grid { Margin = new Thickness(0, 6, 0, 0) };
-            quotaRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            quotaRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            quotaRow.Children.Add(new TextBlock
-            {
-                Text = quota.PrimaryDisplayText,
-                Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
-                FontSize = 11.5,
-                FontWeight = FontWeights.Medium
-            });
-
-            if (!string.IsNullOrWhiteSpace(quota.ResetDescription))
-            {
-                var resetText = new TextBlock
-                {
-                    Text = quota.ResetDescription,
-                    Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
-                    FontSize = 10.5
-                };
-                Grid.SetColumn(resetText, 1);
-                quotaRow.Children.Add(resetText);
-            }
-
-            root.Children.Add(quotaRow);
-
-            if (quota.RemainingRatio is { } ratio)
-            {
-                root.Children.Add(new System.Windows.Controls.ProgressBar
-                {
-                    Minimum = 0,
-                    Maximum = 1,
-                    Value = ratio,
-                    Height = 4,
-                    Margin = new Thickness(0, 5, 0, 0),
-                    Foreground = accentBrush,
-                    Background = BrushFromHex("#26FFFFFF"),
-                    BorderThickness = new Thickness(0)
-                });
-            }
-
             if (quota.SubQuotas is { Count: > 0 } subs)
             {
                 foreach (var sub in subs)
                 {
-                    var subRow = new Grid { Margin = new Thickness(0, 4, 0, 0) };
-                    subRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    subRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-                    subRow.Children.Add(new TextBlock
-                    {
-                        Text = $"{sub.Label}: {sub.RemainingPercent:F0}%",
-                        Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
-                        FontSize = 10.5
-                    });
-
-                    if (!string.IsNullOrWhiteSpace(sub.ResetDescription))
-                    {
-                        var subReset = new TextBlock
-                        {
-                            Text = sub.ResetDescription,
-                            Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
-                            FontSize = 10.5
-                        };
-                        Grid.SetColumn(subReset, 1);
-                        subRow.Children.Add(subReset);
-                    }
-
-                    root.Children.Add(subRow);
+                    var ratio = Math.Clamp(sub.RemainingPercent / 100.0, 0, 1);
+                    var isLow = sub.RemainingPercent < 20;
+                    root.Children.Add(BuildQuotaRow(
+                        sub.Label,
+                        sub.ResetDescription,
+                        $"{(int)sub.RemainingPercent}%",
+                        ratio,
+                        isLow ? BrushFromHex("#EF4444") : accentBrush,
+                        isLow));
                 }
+            }
+            else
+            {
+                var ratio = quota.RemainingRatio;
+                var isLow = ratio is < 0.2;
+                var pctText = ratio is { } r ? $"{(int)(r * 100)}%" : null;
+                root.Children.Add(BuildQuotaRow(
+                    quota.PrimaryDisplayText,
+                    quota.ResetDescription,
+                    pctText,
+                    ratio,
+                    isLow ? BrushFromHex("#EF4444") : accentBrush,
+                    isLow));
             }
         }
 
         card.Child = root;
         return card;
+    }
+
+    private UIElement BuildQuotaRow(
+        string leftLabel,
+        string? resetDescription,
+        string? rightPercent,
+        double? ratio,
+        System.Windows.Media.Brush barBrush,
+        bool isLow)
+    {
+        var container = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var leftPanel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        leftPanel.Children.Add(new TextBlock
+        {
+            Text = leftLabel,
+            Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
+            FontSize = 10.5,
+            FontWeight = FontWeights.Medium
+        });
+        if (!string.IsNullOrWhiteSpace(resetDescription))
+        {
+            leftPanel.Children.Add(new TextBlock
+            {
+                Text = $"· {resetDescription}",
+                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                FontSize = 9.5,
+                Margin = new Thickness(4, 1, 0, 0)
+            });
+        }
+        row.Children.Add(leftPanel);
+
+        if (!string.IsNullOrWhiteSpace(rightPercent))
+        {
+            var pct = new TextBlock
+            {
+                Text = rightPercent,
+                Foreground = isLow ? BrushFromHex("#EF4444") : (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold
+            };
+            Grid.SetColumn(pct, 1);
+            row.Children.Add(pct);
+        }
+
+        container.Children.Add(row);
+
+        if (ratio is { } r)
+        {
+            container.Children.Add(new System.Windows.Controls.ProgressBar
+            {
+                Minimum = 0,
+                Maximum = 1,
+                Value = r,
+                Height = 5,
+                Margin = new Thickness(0, 3, 0, 0),
+                Foreground = barBrush,
+                Background = BrushFromHex("#1AFFFFFF"),
+                BorderThickness = new Thickness(0)
+            });
+        }
+
+        return container;
     }
 
     private static SolidColorBrush BrushFromHex(string hex)
@@ -245,6 +308,19 @@ public partial class FloatingHudWindow : Window
         catch
         {
             return new SolidColorBrush(Colors.DodgerBlue);
+        }
+    }
+
+    private static SolidColorBrush BrushFromHexWithAlpha(string hex, byte alpha)
+    {
+        try
+        {
+            var color = (MediaColor)MediaColorConverter.ConvertFromString(hex);
+            return new SolidColorBrush(MediaColor.FromArgb(alpha, color.R, color.G, color.B));
+        }
+        catch
+        {
+            return new SolidColorBrush(MediaColor.FromArgb(alpha, 59, 130, 246));
         }
     }
 }
