@@ -31,6 +31,7 @@ final class AntigravityProvider: ToolProvider {
            let output = await ProcessProbe.runShellCommand("\"\(agyPath)\" usage --json 2>/dev/null", timeoutSeconds: 12.0),
            let parsed = Self.parseAgyUsageJSON(output) {
             lastValidQuota = parsed
+            Self.saveLastQuotaCache(parsed)
             return parsed
         }
 
@@ -38,23 +39,12 @@ final class AntigravityProvider: ToolProvider {
             return lastValidQuota
         }
 
-        // Inspect local Antigravity brain/conversations directory for real activity stats
-        let brainDir = NSHomeDirectory() + "/.gemini/antigravity/brain"
-        let fm = FileManager.default
-        if let items = try? fm.contentsOfDirectory(atPath: brainDir) {
-            let convCount = items.filter { !$0.hasPrefix(".") }.count
-            return QuotaInfo(
-                used: nil,
-                limit: nil,
-                remaining: nil,
-                unit: .tokens,
-                modelName: "Gemini / Claude",
-                resetDescription: nil,
-                statusMessage: "本地会话 \(convCount) 个 · 运行正常",
-                lastUpdated: Date()
-            )
+        if let diskCached = Self.loadLastQuotaCache() {
+            lastValidQuota = diskCached
+            return diskCached
         }
 
+        let hasLocalDir = FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.gemini/antigravity")
         return QuotaInfo(
             used: nil,
             limit: nil,
@@ -62,7 +52,7 @@ final class AntigravityProvider: ToolProvider {
             unit: .tokens,
             modelName: "Gemini / Claude",
             resetDescription: nil,
-            statusMessage: "未检测到 ~/.gemini/antigravity",
+            statusMessage: hasLocalDir ? "正在获取额度..." : "未检测到 ~/.gemini/antigravity",
             lastUpdated: Date()
         )
     }
@@ -73,6 +63,24 @@ final class AntigravityProvider: ToolProvider {
             return false
         }
         return Date().timeIntervalSince(modDate) < withinSeconds
+    }
+
+    private static let lastQuotaCachePath = NSHomeDirectory() + "/.config/tokenmonitor/antigravity_last_quota.json"
+
+    private static func saveLastQuotaCache(_ info: QuotaInfo) {
+        let dir = (lastQuotaCachePath as NSString).deletingLastPathComponent
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(info) {
+            try? data.write(to: URL(fileURLWithPath: lastQuotaCachePath), options: .atomic)
+        }
+    }
+
+    private static func loadLastQuotaCache() -> QuotaInfo? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: lastQuotaCachePath)),
+              let info = try? JSONDecoder().decode(QuotaInfo.self, from: data) else {
+            return nil
+        }
+        return info
     }
 
     private static func parseAgyUsageJSON(_ output: String) -> QuotaInfo? {

@@ -71,6 +71,8 @@ struct FloatingHUDView: View {
                     .font(.system(size: 11, weight: .medium))
                     .rotationEffect(.degrees(store.isRefreshing ? 360 : 0))
                     .animation(store.isRefreshing ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: store.isRefreshing)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("立即刷新")
@@ -80,6 +82,8 @@ struct FloatingHUDView: View {
             } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 11, weight: .medium))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("设置")
@@ -89,6 +93,8 @@ struct FloatingHUDView: View {
             } label: {
                 Image(systemName: "chevron.up")
                     .font(.system(size: 11, weight: .medium))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("收起到右上角菜单栏")
