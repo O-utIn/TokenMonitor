@@ -17,8 +17,11 @@
 
 ## 环境要求
 
-- macOS 14.0+
-- Swift 5.9+ / Xcode Command Line Tools
+- **直接运行（普通用户）**：
+  - macOS 14.0 及更高版本（直接下载发布版 `TokenMonitor.app` 即可运行，无需安装 Xcode 或 Swift）
+- **从源码构建（开发者）**：
+  - macOS 14.0 及更高版本
+  - Swift 5.9+ / Xcode Command Line Tools（如未安装，可在终端执行 `xcode-select --install` 获取，无需安装完整版 Xcode）
 
 ## 快速开始
 
