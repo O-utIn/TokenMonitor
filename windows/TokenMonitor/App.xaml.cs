@@ -13,16 +13,52 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        base.OnStartup(e);
-
-        _store = new MonitorStore();
-        _hudWindow = new FloatingHudWindow(_store, OpenSettings)
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            LogCrash("UnhandledException", args.ExceptionObject as Exception);
+        DispatcherUnhandledException += (_, args) =>
         {
-            Icon = IconHelper.CreateWindowIcon()
+            LogCrash("DispatcherUnhandledException", args.Exception);
+            args.Handled = true;
         };
 
-        InitializeTrayIcon();
-        _hudWindow.Show();
+        base.OnStartup(e);
+
+        try
+        {
+            _store = new MonitorStore();
+            _hudWindow = new FloatingHudWindow(_store, OpenSettings)
+            {
+                Icon = IconHelper.CreateWindowIcon()
+            };
+
+            InitializeTrayIcon();
+            _hudWindow.Show();
+        }
+        catch (Exception ex)
+        {
+            LogCrash("OnStartup", ex);
+            System.Windows.MessageBox.Show(
+                $"TokenMonitor 启动失败：\n{ex.Message}\n\n详情已保存至 ~/.config/tokenmonitor/crash.log",
+                "TokenMonitor",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(1);
+        }
+    }
+
+    private static void LogCrash(string source, Exception? ex)
+    {
+        try
+        {
+            var dir = Providers.CustomConfigProvider.ConfigRootDir;
+            System.IO.Directory.CreateDirectory(dir);
+            var logPath = System.IO.Path.Combine(dir, "crash.log");
+            System.IO.File.AppendAllText(logPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [{source}] {ex}\n\n");
+        }
+        catch
+        {
+            // Ignore logging errors
+        }
     }
 
     private void InitializeTrayIcon()
