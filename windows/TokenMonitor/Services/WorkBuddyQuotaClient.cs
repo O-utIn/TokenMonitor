@@ -332,9 +332,116 @@ public static class WorkBuddyQuotaService
     public static string ConfigDir(WorkBuddyInstance instance) =>
         Path.Combine(HomeDir, instance == WorkBuddyInstance.CN ? ".workbuddy" : ".workbuddy-ai");
 
+    /// <summary>
+    /// WorkBuddy 客户端在 Windows 上的数据目录并不固定（可能是 %USERPROFILE%\.workbuddy(-ai)，
+    /// 也可能在 %APPDATA% / %LOCALAPPDATA% 下），这里给出候选目录并兜底扫描含 workbuddy 的目录。
+    /// </summary>
+    public static IEnumerable<string> ConfigDirCandidates(WorkBuddyInstance instance)
+    {
+        var home = HomeDir;
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var results = new List<string>();
+
+        void Add(string? dir)
+        {
+            if (!string.IsNullOrWhiteSpace(dir) && seen.Add(dir)) results.Add(dir);
+        }
+
+        if (instance == WorkBuddyInstance.CN)
+        {
+            Add(Path.Combine(home, ".workbuddy"));
+            Add(Path.Combine(appData, "workbuddy"));
+            Add(Path.Combine(appData, "WorkBuddy"));
+            Add(Path.Combine(localAppData, "WorkBuddy"));
+            Add(Path.Combine(localAppData, "workbuddy"));
+            Add(Path.Combine(localAppData, "Programs", "WorkBuddy"));
+        }
+        else
+        {
+            Add(Path.Combine(home, ".workbuddy-ai"));
+            Add(Path.Combine(appData, "workbuddy-ai"));
+            Add(Path.Combine(appData, "WorkBuddyAI"));
+            Add(Path.Combine(appData, "WorkBuddy AI"));
+            Add(Path.Combine(localAppData, "WorkBuddyAI"));
+            Add(Path.Combine(localAppData, "Programs", "WorkBuddy AI"));
+        }
+
+        // 兜底：扫描常见目录下名字含 workbuddy 的子目录，按目录名区分国内版 / 海外版
+        foreach (var root in new[] { home, appData, localAppData, Path.Combine(localAppData, "Programs") })
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) continue;
+            string[] children;
+            try
+            {
+                children = Directory.GetDirectories(root);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (var child in children)
+            {
+                var name = Path.GetFileName(child);
+                if (!name.Contains("workbuddy", StringComparison.OrdinalIgnoreCase)) continue;
+                if (ClassifyInstance(child) == instance) Add(child);
+            }
+        }
+
+        return results;
+    }
+
+    private static WorkBuddyInstance ClassifyInstance(string dir)
+    {
+        var lower = dir.ToLowerInvariant();
+        if (lower.Contains("workbuddy-ai") || lower.Contains("workbuddy ai") ||
+            lower.Contains("workbuddyai") || lower.Contains("workbuddy_ai"))
+        {
+            return WorkBuddyInstance.AI;
+        }
+        return WorkBuddyInstance.CN;
+    }
+
+    /// <summary>找到指定版本的 wbipc endpoint.json（返回 endpoint 路径与所在数据目录）。</summary>
+    public static (string? EndpointPath, string? ConfigDir) FindEndpoint(WorkBuddyInstance instance)
+    {
+        foreach (var dir in ConfigDirCandidates(instance))
+        {
+            var endpoint = Path.Combine(dir, "wbipc", "endpoint.json");
+            if (File.Exists(endpoint)) return (endpoint, dir);
+
+            var legacy = Path.Combine(dir, "endpoint.json");
+            if (File.Exists(legacy)) return (legacy, dir);
+        }
+        return (null, null);
+    }
+
     public static string CachePath(WorkBuddyInstance instance) =>
         Path.Combine(CustomConfigProvider.ConfigRootDir,
             instance == WorkBuddyInstance.CN ? "workbuddy_cn_last_quota.json" : "workbuddy_ai_last_quota.json");
+
+    /// <summary>诊断用：列出候选目录与 endpoint 查找结果。</summary>
+    public static string DescribeEnvironment()
+    {
+        var sb = new StringBuilder();
+        foreach (var instance in new[] { WorkBuddyInstance.CN, WorkBuddyInstance.AI })
+        {
+            sb.AppendLine($"WorkBuddy {(instance == WorkBuddyInstance.CN ? "CN" : "AI")}:");
+            var (endpoint, dir) = FindEndpoint(instance);
+            sb.AppendLine($"  endpoint found: {endpoint ?? "no"}");
+            if (dir is not null) sb.AppendLine($"  config dir: {dir}");
+            foreach (var candidate in ConfigDirCandidates(instance))
+            {
+                if (!Directory.Exists(candidate)) continue;
+                var ep = Path.Combine(candidate, "wbipc", "endpoint.json");
+                sb.AppendLine($"  candidate exists: {candidate} (wbipc/endpoint.json: {File.Exists(ep)})");
+            }
+        }
+        return sb.ToString().TrimEnd();
+    }
 
     public static void SaveLastQuota(QuotaInfo quota, WorkBuddyInstance instance)
     {
@@ -366,16 +473,11 @@ public static class WorkBuddyQuotaService
     public static async Task<(QuotaInfo? Quota, string? FailureReason)> FetchAsync(
         WorkBuddyInstance instance, int timeoutMs = 8000, CancellationToken ct = default)
     {
-        var configDir = ConfigDir(instance);
-        if (!Directory.Exists(configDir))
+        var (endpointPath, _) = FindEndpoint(instance);
+        if (endpointPath is null)
         {
-            return (null, "未检测到 WorkBuddy 客户端");
-        }
-
-        var endpointPath = Path.Combine(configDir, "wbipc", "endpoint.json");
-        if (!File.Exists(endpointPath))
-        {
-            return (null, "WorkBuddy 未启动或未登录");
+            var hasClientDir = ConfigDirCandidates(instance).Any(Directory.Exists);
+            return (null, hasClientDir ? "WorkBuddy 未启动或未登录" : "未检测到 WorkBuddy 客户端");
         }
 
         string endpoint;

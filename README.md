@@ -60,6 +60,17 @@ dotnet run
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
+## Windows 读不到额度时如何排查
+
+在 **设置 → 诊断** 中点击「生成诊断报告并复制」，报告会保存到 `~/.config/tokenmonitor/diagnostics.txt` 并复制到剪贴板，发给开发者即可定位。报告只含目录 / 文件名与命令输出，不含任何密钥。
+
+各工具的数据来源：
+
+- **Antigravity**：调用 Antigravity CLI 的 `agy usage --json`。会自动探测 PATH、`%USERPROFILE%\.local\bin`、`%LOCALAPPDATA%\Programs\Antigravity` 等常见位置；未安装 CLI 时无法读取。
+- **Codex**：读取 `~/.codex/sessions`（支持 `CODEX_HOME` 环境变量）下最近几个会话 JSONL 中的额度事件；若从未用 Codex CLI 完成过对话则暂无数据。
+- **WorkBuddy（国内版 / 海外版）**：通过客户端本地接口只读获取，自动探测用户目录与 `%APPDATA%` / `%LOCALAPPDATA%` 下的客户端数据目录；客户端未启动或未登录时沿用上次缓存。
+- **DeepSeekHarness**：需在设置中配置 `DEEPSEEK_API_KEY`（或设置同名环境变量）。
+
 ## 自定义工具配置
 
 自定义工具配置文件存放于 `~/.config/tokenmonitor/providers/<id>.json`，也可以直接在应用的 **设置**（右上角齿轮图标或菜单栏右键 -> 设置...）中可视化添加与测试。

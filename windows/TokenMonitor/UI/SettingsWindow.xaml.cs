@@ -126,6 +126,60 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private async void DiagnosticsButton_Click(object sender, RoutedEventArgs e)
+    {
+        DiagnosticsButton.IsEnabled = false;
+        DiagnosticsButton.Content = "正在收集诊断信息...";
+        try
+        {
+            var report = await Diagnostics.BuildReportAsync(_store);
+            var path = Diagnostics.Save(report);
+            try
+            {
+                System.Windows.Clipboard.SetText(report);
+            }
+            catch
+            {
+                // Clipboard may be busy; the file is still saved
+            }
+
+            System.Windows.MessageBox.Show(
+                $"诊断报告已生成并复制到剪贴板：\n{path}\n\n请把剪贴板内容或该文件发送给开发者。",
+                "TokenMonitor",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                "生成诊断报告失败：" + ex.Message,
+                "TokenMonitor",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            DiagnosticsButton.IsEnabled = true;
+            DiagnosticsButton.Content = "生成诊断报告并复制";
+        }
+    }
+
+    private void OpenConfigDir_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(CustomConfigProvider.ConfigRootDir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", CustomConfigProvider.ConfigRootDir)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore explorer launch errors
+        }
+    }
+
     private void SaveDeepSeekKey_Click(object sender, RoutedEventArgs e)
     {
         DeepSeekHarnessProvider.SaveDeepSeekApiKey(DeepSeekKeyBox.Password);

@@ -133,6 +133,19 @@
                     </Border>
                 </StackPanel>
             </Border>
+
+            <!-- 诊断 -->
+            <Border Background="#181B22" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,14,0,0">
+                <StackPanel>
+                    <TextBlock Text="诊断" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <TextBlock Text="如果某个工具读不到额度，点击下方按钮生成诊断报告（包含本机相关目录、命令探测结果与状态文案，不含任何密钥），把内容发给开发者即可排查。"
+                               Foreground="#9CA3AF" FontSize="11.5" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="DiagnosticsButton" Content="生成诊断报告并复制" Style="{StaticResource SecondaryButton}" Click="DiagnosticsButton_Click"/>
+                        <Button Content="打开配置目录" Style="{StaticResource SecondaryButton}" Click="OpenConfigDir_Click" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Window>

@@ -93,29 +93,93 @@ public static class ProcessProbe
 
     public static async Task<string?> RunShellCommandAsync(string command, double timeoutSeconds = 10.0)
     {
+        var result = await RunShellCommandDetailedAsync(command, timeoutSeconds);
+        return string.IsNullOrWhiteSpace(result.StdOut) ? null : result.StdOut.Trim();
+    }
+
+    /// <summary>通过 cmd.exe /c 执行命令，返回标准输出、标准错误与退出码（超时会杀掉子进程）。</summary>
+    public static Task<(string? StdOut, string? StdErr, int ExitCode)> RunShellCommandDetailedAsync(
+        string command, double timeoutSeconds = 10.0, bool utf8Output = false)
+    {
+        return RunProcessAsync("cmd.exe", $"/c {command}", timeoutSeconds, utf8Output);
+    }
+
+    /// <summary>直接启动可执行文件（不经过 shell），避免路径带空格时的引号问题。</summary>
+    public static async Task<(string? StdOut, string? StdErr, int ExitCode)> RunProcessAsync(
+        string fileName, string arguments, double timeoutSeconds = 10.0, bool utf8Output = false)
+    {
         try
         {
             using var process = new Process();
-            process.StartInfo = new ProcessStartInfo
+            var startInfo = new ProcessStartInfo
             {
-                FileName = "cmd.exe",
-                Arguments = $"/c {command}",
+                FileName = fileName,
+                Arguments = arguments,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
+            if (utf8Output)
+            {
+                startInfo.StandardOutputEncoding = System.Text.Encoding.UTF8;
+                startInfo.StandardErrorEncoding = System.Text.Encoding.UTF8;
+            }
+            process.StartInfo = startInfo;
 
             process.Start();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
             var outputTask = process.StandardOutput.ReadToEndAsync(cts.Token);
-            await process.WaitForExitAsync(cts.Token);
-            var output = await outputTask;
-            return string.IsNullOrWhiteSpace(output) ? null : output.Trim();
+            var errorTask = process.StandardError.ReadToEndAsync(cts.Token);
+            try
+            {
+                await process.WaitForExitAsync(cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                    // Ignore kill errors
+                }
+            }
+
+            var output = await SafeAwait(outputTask);
+            var error = await SafeAwait(errorTask);
+            var exitCode = -1;
+            try
+            {
+                if (process.HasExited) exitCode = process.ExitCode;
+            }
+            catch
+            {
+                // Ignore exit code errors
+            }
+
+            return (
+                string.IsNullOrWhiteSpace(output) ? null : output.Trim(),
+                string.IsNullOrWhiteSpace(error) ? null : error.Trim(),
+                exitCode
+            );
         }
         catch
         {
-            return null;
+            return (null, null, -1);
+        }
+    }
+
+    private static async Task<string> SafeAwait(Task<string> task)
+    {
+        try
+        {
+            return await task;
+        }
+        catch
+        {
+            return string.Empty;
         }
     }
 }

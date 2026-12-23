@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using TokenMonitor.Models;
 using TokenMonitor.Services;
@@ -17,6 +18,8 @@ public sealed class AntigravityProvider : IToolProvider
     private QuotaInfo? _lastValidQuota;
 
     private static string HomeDir => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    private static string AppData => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     private static string LastQuotaCachePath => Path.Combine(CustomConfigProvider.ConfigRootDir, "antigravity_last_quota.json");
 
     public async Task<(ToolTaskState State, string? Summary)> FetchStatusAsync()
@@ -38,28 +41,13 @@ public sealed class AntigravityProvider : IToolProvider
             return cached;
         }
 
-        // Try `agy usage --json` from PATH or common Windows install locations
-        var candidates = new[]
+        // Try `agy usage --json` from PATH, common Windows install locations, or a bounded directory search
+        var probe = await ProbeAgyAsync();
+        if (probe.Quota is not null)
         {
-            "agy",
-            Path.Combine(HomeDir, ".local", "bin", "agy.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Antigravity", "agy.exe")
-        };
-
-        foreach (var candidate in candidates)
-        {
-            var cmd = candidate == "agy" ? "agy usage --json 2>nul" : $"\"{candidate}\" usage --json 2>nul";
-            var output = await ProcessProbe.RunShellCommandAsync(cmd, timeoutSeconds: 12.0);
-            if (!string.IsNullOrWhiteSpace(output))
-            {
-                var parsed = ParseAgyUsageJson(output);
-                if (parsed is not null)
-                {
-                    _lastValidQuota = parsed;
-                    SaveLastQuotaCache(parsed);
-                    return parsed;
-                }
-            }
+            _lastValidQuota = probe.Quota;
+            SaveLastQuotaCache(probe.Quota);
+            return probe.Quota;
         }
 
         if (_lastValidQuota is not null) return _lastValidQuota;
@@ -72,13 +60,233 @@ public sealed class AntigravityProvider : IToolProvider
         }
 
         var hasLocalDir = Directory.Exists(Path.Combine(HomeDir, ".gemini", "antigravity"));
+        var message = probe.AgyFound
+            ? "agy 未返回额度数据"
+            : hasLocalDir
+                ? "未找到 agy 命令（Antigravity CLI）"
+                : "未检测到 ~/.gemini/antigravity";
+
         return new QuotaInfo
         {
             Unit = QuotaUnit.Tokens,
             ModelName = "Gemini / Claude",
-            StatusMessage = hasLocalDir ? "正在获取额度..." : "未检测到 ~/.gemini/antigravity",
+            StatusMessage = message,
             LastUpdated = DateTime.Now
         };
+    }
+
+    internal sealed record AgyProbeResult(QuotaInfo? Quota, bool AgyFound, string Diagnostic);
+
+    /// <summary>常见 agy 可执行文件位置（Windows）。</summary>
+    internal static IReadOnlyList<string> AgyCandidatePaths()
+    {
+        var list = new List<string>();
+        void Add(string path)
+        {
+            if (!list.Contains(path, StringComparer.OrdinalIgnoreCase)) list.Add(path);
+        }
+
+        Add(Path.Combine(HomeDir, ".local", "bin", "agy.exe"));
+        Add(Path.Combine(HomeDir, ".local", "bin", "agy.cmd"));
+        Add(Path.Combine(HomeDir, ".antigravity", "bin", "agy.exe"));
+        Add(Path.Combine(HomeDir, ".antigravity", "bin", "agy.cmd"));
+        Add(Path.Combine(LocalAppData, "Programs", "Antigravity", "agy.exe"));
+        Add(Path.Combine(LocalAppData, "Programs", "Antigravity", "bin", "agy.exe"));
+        Add(Path.Combine(LocalAppData, "Programs", "Antigravity CLI", "agy.exe"));
+        Add(Path.Combine(LocalAppData, "Antigravity", "agy.exe"));
+        Add(Path.Combine(LocalAppData, "Antigravity", "bin", "agy.exe"));
+        Add(Path.Combine(AppData, "npm", "agy.cmd"));
+        Add(Path.Combine(AppData, "npm", "agy.exe"));
+        return list;
+    }
+
+    private static IEnumerable<string> AgySearchRoots()
+    {
+        yield return Path.Combine(LocalAppData, "Programs", "Antigravity");
+        yield return Path.Combine(LocalAppData, "Programs", "Antigravity CLI");
+        yield return Path.Combine(LocalAppData, "Antigravity");
+        yield return Path.Combine(HomeDir, ".local");
+        yield return Path.Combine(HomeDir, ".antigravity");
+    }
+
+    /// <summary>在指定目录下有限深度查找 agy.exe / agy.cmd / agy.bat（最多访问 600 个目录）。</summary>
+    private static IEnumerable<string> SearchAgyIn(string root, int maxDepth = 4)
+    {
+        if (!Directory.Exists(root)) yield break;
+
+        var queue = new Queue<(string Dir, int Depth)>();
+        queue.Enqueue((root, 0));
+        var visited = 0;
+
+        while (queue.Count > 0 && visited < 600)
+        {
+            var (dir, depth) = queue.Dequeue();
+            visited++;
+
+            string[] files;
+            try
+            {
+                files = Directory.GetFiles(dir);
+            }
+            catch
+            {
+                files = [];
+            }
+
+            foreach (var file in files)
+            {
+                var name = Path.GetFileName(file);
+                if (name.Equals("agy.exe", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("agy.cmd", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("agy.bat", StringComparison.OrdinalIgnoreCase))
+                {
+                    yield return file;
+                }
+            }
+
+            if (depth >= maxDepth) continue;
+
+            string[] subDirs;
+            try
+            {
+                subDirs = Directory.GetDirectories(dir);
+            }
+            catch
+            {
+                subDirs = [];
+            }
+
+            foreach (var sub in subDirs)
+            {
+                var name = Path.GetFileName(sub);
+                if (name.Equals("node_modules", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("locales", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                queue.Enqueue((sub, depth + 1));
+            }
+        }
+    }
+
+    /// <summary>探测并调用 agy usage --json，返回额度、是否找到 agy 以及诊断文本。</summary>
+    internal static async Task<AgyProbeResult> ProbeAgyAsync(double timeoutSeconds = 12.0)
+    {
+        var diag = new StringBuilder();
+        var executables = new List<string>();
+
+        // 1. PATH 中的 agy
+        var (whereOut, whereErr, whereCode) = await ProcessProbe.RunShellCommandDetailedAsync("where agy", 4.0);
+        diag.AppendLine($"> where agy (exit {whereCode})");
+        if (!string.IsNullOrWhiteSpace(whereOut))
+        {
+            diag.AppendLine(whereOut);
+            foreach (var line in whereOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (File.Exists(line) && !executables.Contains(line, StringComparer.OrdinalIgnoreCase))
+                {
+                    executables.Add(line);
+                }
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(whereErr)) diag.AppendLine($"stderr: {whereErr}");
+
+        // 2. 常见位置
+        foreach (var candidate in AgyCandidatePaths())
+        {
+            if (File.Exists(candidate) && !executables.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+            {
+                executables.Add(candidate);
+            }
+        }
+
+        // 3. 有限深度目录搜索
+        foreach (var root in AgySearchRoots())
+        {
+            foreach (var found in SearchAgyIn(root))
+            {
+                if (!executables.Contains(found, StringComparer.OrdinalIgnoreCase))
+                {
+                    executables.Add(found);
+                }
+            }
+        }
+
+        diag.AppendLine("agy candidate paths:");
+        foreach (var path in AgyCandidatePaths())
+        {
+            diag.AppendLine($"  {(File.Exists(path) ? "[exists]" : "[missing]")} {path}");
+        }
+        diag.AppendLine($"resolved executables: {(executables.Count == 0 ? "none" : string.Join("; ", executables))}");
+
+        // 4. 依次尝试执行
+        foreach (var exe in executables)
+        {
+            var isScript = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||
+                           exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+            var result = isScript
+                ? await ProcessProbe.RunShellCommandDetailedAsync($"\"{exe}\" usage --json", timeoutSeconds, utf8Output: true)
+                : await ProcessProbe.RunProcessAsync(exe, "usage --json", timeoutSeconds, utf8Output: true);
+
+            diag.AppendLine($"> \"{exe}\" usage --json (exit {result.ExitCode})");
+            if (!string.IsNullOrWhiteSpace(result.StdOut)) diag.AppendLine("stdout: " + Truncate(result.StdOut, 600));
+            if (!string.IsNullOrWhiteSpace(result.StdErr)) diag.AppendLine("stderr: " + Truncate(result.StdErr, 400));
+
+            if (!string.IsNullOrWhiteSpace(result.StdOut))
+            {
+                var parsed = ParseAgyUsageJson(result.StdOut);
+                if (parsed is not null) return new AgyProbeResult(parsed, true, diag.ToString());
+            }
+        }
+
+        // 5. 兜底：直接交给 cmd 按 PATH 解析（有些环境 where 不可用）
+        if (executables.Count == 0)
+        {
+            var result = await ProcessProbe.RunShellCommandDetailedAsync("agy usage --json", timeoutSeconds, utf8Output: true);
+            diag.AppendLine($"> agy usage --json (exit {result.ExitCode})");
+            if (!string.IsNullOrWhiteSpace(result.StdOut))
+            {
+                diag.AppendLine("stdout: " + Truncate(result.StdOut, 600));
+                var parsed = ParseAgyUsageJson(result.StdOut);
+                if (parsed is not null) return new AgyProbeResult(parsed, true, diag.ToString());
+            }
+            if (!string.IsNullOrWhiteSpace(result.StdErr)) diag.AppendLine("stderr: " + Truncate(result.StdErr, 400));
+            return new AgyProbeResult(null, false, diag.ToString());
+        }
+
+        return new AgyProbeResult(null, true, diag.ToString());
+    }
+
+    private static string Truncate(string text, int maxLength)
+    {
+        var singleLine = text.Replace("\r", " ").Replace("\n", " ");
+        return singleLine.Length <= maxLength ? singleLine : singleLine[..maxLength] + "...";
+    }
+
+    internal static string DescribeLocalDir()
+    {
+        var dir = Path.Combine(HomeDir, ".gemini", "antigravity");
+        if (!Directory.Exists(dir)) return $"~/.gemini/antigravity: missing ({dir})";
+
+        var lines = new List<string> { $"~/.gemini/antigravity: exists ({dir})" };
+        try
+        {
+            var entries = Directory.GetFileSystemEntries(dir)
+                .Select(p =>
+                {
+                    var isDir = Directory.Exists(p);
+                    var mtime = isDir ? Directory.GetLastWriteTime(p) : File.GetLastWriteTime(p);
+                    return $"  {(isDir ? "[dir] " : "[file]")} {Path.GetFileName(p)} ({mtime:yyyy-MM-dd HH:mm:ss})";
+                })
+                .Take(20);
+            lines.AddRange(entries);
+        }
+        catch (Exception ex)
+        {
+            lines.Add("  enumerate failed: " + ex.Message);
+        }
+        return string.Join("\n", lines);
     }
 
     private static QuotaInfo? ParseAgyUsageJson(string output)
@@ -184,6 +392,13 @@ public sealed class CodexProvider : IToolProvider
 
     private static string HomeDir => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+    /// <summary>Codex 数据目录：优先 CODEX_HOME 环境变量，否则 ~/.codex。</summary>
+    internal static string ResolveCodexHome()
+    {
+        var env = Environment.GetEnvironmentVariable("CODEX_HOME");
+        return !string.IsNullOrWhiteSpace(env) ? env.Trim() : Path.Combine(HomeDir, ".codex");
+    }
+
     public async Task<(ToolTaskState State, string? Summary)> FetchStatusAsync()
     {
         var processes = await ProcessProbe.FindProcessesAsync(["codex"]);
@@ -199,27 +414,91 @@ public sealed class CodexProvider : IToolProvider
         var sessionQuota = ParseLatestCodexSessionQuota();
         if (sessionQuota is not null) return Task.FromResult<QuotaInfo?>(sessionQuota);
 
-        var codexDir = Path.Combine(HomeDir, ".codex");
+        var codexDir = ResolveCodexHome();
         var hasConfig = Directory.Exists(codexDir);
+        var hasSessionsDir = Directory.Exists(Path.Combine(codexDir, "sessions"));
+        var message = !hasConfig
+            ? "未检测到 ~/.codex"
+            : hasSessionsDir
+                ? "已配置 (~/.codex)，暂无会话用量"
+                : "已配置 (~/.codex)，未找到 sessions 目录";
+
         return Task.FromResult<QuotaInfo?>(new QuotaInfo
         {
             Unit = QuotaUnit.Tokens,
             ModelName = "OpenAI Codex",
-            StatusMessage = hasConfig ? "已配置 (~/.codex)，暂无会话用量" : "未检测到 ~/.codex",
+            StatusMessage = message,
             LastUpdated = DateTime.Now
         });
     }
 
+    internal static string DescribeEnvironment()
+    {
+        var sb = new StringBuilder();
+        var env = Environment.GetEnvironmentVariable("CODEX_HOME");
+        var codexHome = ResolveCodexHome();
+        sb.AppendLine($"CODEX_HOME env: {env ?? "(not set)"}");
+        sb.AppendLine($"resolved codex dir: {codexHome} (exists={Directory.Exists(codexHome)})");
+
+        if (Directory.Exists(codexHome))
+        {
+            try
+            {
+                var entries = Directory.GetFileSystemEntries(codexHome)
+                    .Select(p => Path.GetFileName(p) + (Directory.Exists(p) ? "/" : ""))
+                    .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                    .Take(40)
+                    .ToList();
+                sb.AppendLine("entries: " + string.Join(", ", entries));
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("entries failed: " + ex.Message);
+            }
+
+            var sessionsDir = Path.Combine(codexHome, "sessions");
+            sb.AppendLine($"sessions dir: {sessionsDir} (exists={Directory.Exists(sessionsDir)})");
+            if (Directory.Exists(sessionsDir))
+            {
+                try
+                {
+                    var files = Directory.EnumerateFiles(sessionsDir, "*.jsonl", SearchOption.AllDirectories)
+                        .Select(f => new FileInfo(f))
+                        .OrderByDescending(fi => fi.LastWriteTimeUtc)
+                        .ToList();
+                    sb.AppendLine($"jsonl count: {files.Count}");
+                    foreach (var fi in files.Take(3))
+                    {
+                        sb.AppendLine($"  latest: {fi.FullName} ({fi.Length} bytes, {fi.LastWriteTime:yyyy-MM-dd HH:mm:ss})");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    sb.AppendLine("sessions scan failed: " + ex.Message);
+                }
+            }
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     private static QuotaInfo? ParseLatestCodexSessionQuota()
     {
-        var sessionsDir = Path.Combine(HomeDir, ".codex", "sessions");
+        var sessionsDir = Path.Combine(ResolveCodexHome(), "sessions");
         if (!Directory.Exists(sessionsDir)) return null;
 
-        var recentFiles = Directory.EnumerateFiles(sessionsDir, "*.jsonl", SearchOption.AllDirectories)
-            .Select(f => new FileInfo(f))
-            .OrderByDescending(fi => fi.LastWriteTimeUtc)
-            .Take(3)
-            .ToList();
+        List<FileInfo> recentFiles;
+        try
+        {
+            recentFiles = Directory.EnumerateFiles(sessionsDir, "*.jsonl", SearchOption.AllDirectories)
+                .Select(f => new FileInfo(f))
+                .OrderByDescending(fi => fi.LastWriteTimeUtc)
+                .Take(3)
+                .ToList();
+        }
+        catch
+        {
+            return null;
+        }
         if (recentFiles.Count == 0) return null;
 
         // 最近几个会话文件都看一下：新会话可能还没产生额度事件，数据在稍早的会话里
