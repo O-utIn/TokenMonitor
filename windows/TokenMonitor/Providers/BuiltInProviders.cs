@@ -215,88 +215,121 @@ public sealed class CodexProvider : IToolProvider
         var sessionsDir = Path.Combine(HomeDir, ".codex", "sessions");
         if (!Directory.Exists(sessionsDir)) return null;
 
-        var latestFile = Directory.EnumerateFiles(sessionsDir, "*.jsonl", SearchOption.AllDirectories)
+        var recentFiles = Directory.EnumerateFiles(sessionsDir, "*.jsonl", SearchOption.AllDirectories)
             .Select(f => new FileInfo(f))
             .OrderByDescending(fi => fi.LastWriteTimeUtc)
-            .FirstOrDefault();
+            .Take(3)
+            .ToList();
+        if (recentFiles.Count == 0) return null;
 
-        if (latestFile is null) return null;
-
-        try
+        // 最近几个会话文件都看一下：新会话可能还没产生额度事件，数据在稍早的会话里
+        QuotaInfo? tokenFallback = null;
+        foreach (var file in recentFiles)
         {
-            var lines = File.ReadAllLines(latestFile.FullName);
-            for (var i = lines.Length - 1; i >= 0; i--)
+            try
             {
-                var line = lines[i];
-                if (!line.Contains("rate_limits") && !line.Contains("token_count")) continue;
-
-                using var doc = JsonDocument.Parse(line);
-                var payload = doc.RootElement.TryGetProperty("payload", out var p) ? p : doc.RootElement;
-
-                if (payload.TryGetProperty("rate_limits", out var rateLimits) &&
-                    rateLimits.TryGetProperty("primary", out var primary) &&
-                    primary.TryGetProperty("used_percent", out var usedEl) &&
-                    usedEl.TryGetDouble(out var usedPercent))
+                var lines = File.ReadAllLines(file.FullName);
+                QuotaInfo? fileTokenQuota = null;
+                for (var i = lines.Length - 1; i >= 0; i--)
                 {
-                    var remainingPercent = Math.Max(100.0 - usedPercent, 0.0);
-                    var primaryReset = FormatResetTime(primary, includeWeekday: false);
+                    var line = lines[i];
+                    if (!line.Contains("rate_limits") && !line.Contains("token_count")) continue;
 
-                    var subQuotas = new List<SubQuotaInfo>
-                    {
-                        new()
-                        {
-                            Label = "5小时额度",
-                            RemainingPercent = remainingPercent,
-                            ResetDescription = primaryReset
-                        }
-                    };
+                    using var doc = JsonDocument.Parse(line);
+                    var payload = doc.RootElement.TryGetProperty("payload", out var p) && p.ValueKind == JsonValueKind.Object
+                        ? p
+                        : doc.RootElement;
+                    if (payload.ValueKind != JsonValueKind.Object) continue;
 
-                    if (rateLimits.TryGetProperty("secondary", out var secondary) &&
-                        secondary.TryGetProperty("used_percent", out var secUsedEl) &&
-                        secUsedEl.TryGetDouble(out var secUsed))
+                    // 限额用尽时 Codex 会追加 primary/secondary 为 null 的事件（limit_id = "premium"），
+                    // 这类事件没有额度数据，跳过并继续向前查找最近一条有效事件。
+                    if (payload.TryGetProperty("rate_limits", out var rateLimits) &&
+                        rateLimits.ValueKind == JsonValueKind.Object)
                     {
-                        subQuotas.Add(new SubQuotaInfo
-                        {
-                            Label = "周额度",
-                            RemainingPercent = Math.Max(100.0 - secUsed, 0.0),
-                            ResetDescription = FormatResetTime(secondary, includeWeekday: true)
-                        });
+                        var quota = QuotaFromRateLimits(rateLimits);
+                        if (quota is not null) return quota;
                     }
 
-                    return new QuotaInfo
+                    if (fileTokenQuota is null &&
+                        payload.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object &&
+                        info.TryGetProperty("total_token_usage", out var totalUsage) && totalUsage.ValueKind == JsonValueKind.Object &&
+                        totalUsage.TryGetProperty("total_tokens", out var totalEl) && totalEl.TryGetDouble(out var totalTokens))
                     {
-                        Used = usedPercent,
-                        Limit = 100.0,
-                        Remaining = remainingPercent,
-                        Unit = QuotaUnit.Percentage,
-                        ModelName = "OpenAI Codex",
-                        ResetDescription = primaryReset,
-                        SubQuotas = subQuotas,
-                        LastUpdated = DateTime.Now
-                    };
+                        fileTokenQuota = new QuotaInfo
+                        {
+                            Used = totalTokens,
+                            Unit = QuotaUnit.Tokens,
+                            ModelName = "OpenAI Codex",
+                            LastUpdated = DateTime.Now
+                        };
+                    }
                 }
 
-                if (payload.TryGetProperty("info", out var info) &&
-                    info.TryGetProperty("total_token_usage", out var totalUsage) &&
-                    totalUsage.TryGetProperty("total_tokens", out var totalEl) &&
-                    totalEl.TryGetDouble(out var totalTokens))
-                {
-                    return new QuotaInfo
-                    {
-                        Used = totalTokens,
-                        Unit = QuotaUnit.Tokens,
-                        ModelName = "OpenAI Codex",
-                        LastUpdated = DateTime.Now
-                    };
-                }
+                tokenFallback ??= fileTokenQuota;
+            }
+            catch
+            {
+                // Ignore malformed JSONL
             }
         }
-        catch
+
+        return tokenFallback;
+    }
+
+    /// <summary>从一条 rate_limits 事件生成额度信息；缺少有效 primary 数据时返回 null。</summary>
+    private static QuotaInfo? QuotaFromRateLimits(JsonElement rateLimits)
+    {
+        if (!rateLimits.TryGetProperty("primary", out var primary) || primary.ValueKind != JsonValueKind.Object ||
+            !primary.TryGetProperty("used_percent", out var usedEl) || !usedEl.TryGetDouble(out var usedPercent))
         {
-            // Ignore malformed JSONL
+            return null;
         }
 
-        return null;
+        var primaryWindow = MakeQuotaWindow("5小时额度", usedPercent, primary, includeWeekday: false);
+        var subQuotas = new List<SubQuotaInfo> { primaryWindow };
+
+        if (rateLimits.TryGetProperty("secondary", out var secondary) && secondary.ValueKind == JsonValueKind.Object &&
+            secondary.TryGetProperty("used_percent", out var secUsedEl) && secUsedEl.TryGetDouble(out var secUsed))
+        {
+            subQuotas.Add(MakeQuotaWindow("周额度", secUsed, secondary, includeWeekday: true));
+        }
+
+        return new QuotaInfo
+        {
+            Used = usedPercent,
+            Limit = 100.0,
+            Remaining = primaryWindow.RemainingPercent,
+            Unit = QuotaUnit.Percentage,
+            ModelName = "OpenAI Codex",
+            ResetDescription = primaryWindow.ResetDescription,
+            SubQuotas = subQuotas,
+            LastUpdated = DateTime.Now
+        };
+    }
+
+    /// <summary>生成单个额度窗口；重置时间已过说明窗口已刷新，按 100% 剩余处理。</summary>
+    private static SubQuotaInfo MakeQuotaWindow(string label, double usedPercent, JsonElement window, bool includeWeekday)
+    {
+        if (window.TryGetProperty("resets_at", out var tsEl) && tsEl.TryGetDouble(out var ts))
+        {
+            var resetDate = DateTimeOffset.FromUnixTimeSeconds((long)ts).LocalDateTime;
+            if (resetDate <= DateTime.Now)
+            {
+                return new SubQuotaInfo
+                {
+                    Label = label,
+                    RemainingPercent = 100.0,
+                    ResetDescription = "已重置"
+                };
+            }
+        }
+
+        return new SubQuotaInfo
+        {
+            Label = label,
+            RemainingPercent = Math.Max(100.0 - usedPercent, 0.0),
+            ResetDescription = FormatResetTime(window, includeWeekday)
+        };
     }
 
     private static string? FormatResetTime(JsonElement element, bool includeWeekday)

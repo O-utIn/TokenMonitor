@@ -179,96 +179,132 @@ final class CodexProvider: ToolProvider {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(atPath: sessionsDir) else { return nil }
 
-        var latestFile: String?
-        var latestDate: Date = .distantPast
-
+        var files: [(path: String, modDate: Date)] = []
         while let relPath = enumerator.nextObject() as? String {
             guard relPath.hasSuffix(".jsonl") else { continue }
             let fullPath = sessionsDir + "/" + relPath
             if let attrs = try? fm.attributesOfItem(atPath: fullPath),
-               let modDate = attrs[.modificationDate] as? Date,
-               modDate > latestDate {
-                latestDate = modDate
-                latestFile = fullPath
+               let modDate = attrs[.modificationDate] as? Date {
+                files.append((fullPath, modDate))
+            }
+        }
+        files.sort { $0.modDate > $1.modDate }
+
+        // 最近几个会话文件都看一下：新会话可能还没产生额度事件，数据在稍早的会话里
+        var tokenFallback: QuotaInfo?
+        for file in files.prefix(3) {
+            guard let content = try? String(contentsOfFile: file.path, encoding: .utf8) else { continue }
+
+            var fileTokenQuota: QuotaInfo?
+            // Scan lines in reverse for the latest valid rate_limits / token_count event
+            for line in content.split(separator: "\n").reversed() {
+                guard line.contains("rate_limits") || line.contains("token_count"),
+                      let data = line.data(using: .utf8),
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    continue
+                }
+
+                let payload = (json["payload"] as? [String: Any]) ?? json
+
+                // 限额用尽时 Codex 会追加 primary/secondary 为 null 的事件（limit_id = "premium"），
+                // 这类事件没有额度数据，跳过并继续向前查找最近一条有效事件。
+                if let rateLimits = payload["rate_limits"] as? [String: Any],
+                   let quota = Self.quotaFromRateLimits(rateLimits) {
+                    return quota
+                }
+
+                if fileTokenQuota == nil,
+                   let info = payload["info"] as? [String: Any],
+                   let totalUsage = info["total_token_usage"] as? [String: Any],
+                   let totalTokens = totalUsage["total_tokens"] as? Double {
+                    fileTokenQuota = QuotaInfo(
+                        used: totalTokens,
+                        limit: nil,
+                        remaining: nil,
+                        unit: .tokens,
+                        modelName: "OpenAI Codex",
+                        resetDescription: nil,
+                        statusMessage: nil,
+                        lastUpdated: Date()
+                    )
+                }
+            }
+
+            if tokenFallback == nil {
+                tokenFallback = fileTokenQuota
             }
         }
 
-        guard let file = latestFile,
-              let content = try? String(contentsOfFile: file, encoding: .utf8) else {
+        return tokenFallback
+    }
+
+    /// 从一条 rate_limits 事件生成额度信息；缺少有效 primary 数据时返回 nil。
+    private static func quotaFromRateLimits(_ rateLimits: [String: Any]) -> QuotaInfo? {
+        guard let primary = rateLimits["primary"] as? [String: Any],
+              let usedPercent = primary["used_percent"] as? Double else {
             return nil
         }
 
-        // Scan lines in reverse for the latest token_count / rate_limits event
-        for line in content.split(separator: "\n").reversed() {
-            guard line.contains("rate_limits") || line.contains("token_count"),
-                  let data = line.data(using: .utf8),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                continue
-            }
+        let primaryWindow = Self.makeQuotaWindow(
+            label: "5小时额度",
+            usedPercent: usedPercent,
+            resetsAt: primary["resets_at"] as? Double,
+            includeWeekday: false
+        )
+        var subQuotas: [SubQuotaInfo] = [primaryWindow]
 
-            let payload = (json["payload"] as? [String: Any]) ?? json
-            if let rateLimits = payload["rate_limits"] as? [String: Any],
-               let primary = rateLimits["primary"] as? [String: Any],
-               let usedPercent = primary["used_percent"] as? Double {
-                let remainingPercent = max(100.0 - usedPercent, 0.0)
-                let primaryReset = Self.formatResetTime(primary["resets_at"] as? Double)
-
-                var subQuotas: [SubQuotaInfo] = [
-                    SubQuotaInfo(
-                        label: "5小时额度",
-                        remainingPercent: remainingPercent,
-                        resetDescription: primaryReset
-                    )
-                ]
-
-                if let secondary = rateLimits["secondary"] as? [String: Any],
-                   let secUsed = secondary["used_percent"] as? Double {
-                    let secRemaining = max(100.0 - secUsed, 0.0)
-                    let secReset = Self.formatResetTime(secondary["resets_at"] as? Double, includeWeekday: true)
-                    subQuotas.append(
-                        SubQuotaInfo(
-                            label: "周额度",
-                            remainingPercent: secRemaining,
-                            resetDescription: secReset
-                        )
-                    )
-                }
-
-                return QuotaInfo(
-                    used: usedPercent,
-                    limit: 100.0,
-                    remaining: remainingPercent,
-                    unit: .percentage,
-                    modelName: "OpenAI Codex",
-                    resetDescription: primaryReset,
-                    statusMessage: nil,
-                    subQuotas: subQuotas,
-                    lastUpdated: Date()
+        if let secondary = rateLimits["secondary"] as? [String: Any],
+           let secUsed = secondary["used_percent"] as? Double {
+            subQuotas.append(
+                Self.makeQuotaWindow(
+                    label: "周额度",
+                    usedPercent: secUsed,
+                    resetsAt: secondary["resets_at"] as? Double,
+                    includeWeekday: true
                 )
-            }
-
-            if let info = payload["info"] as? [String: Any],
-               let totalUsage = info["total_token_usage"] as? [String: Any],
-               let totalTokens = totalUsage["total_tokens"] as? Double {
-                return QuotaInfo(
-                    used: totalTokens,
-                    limit: nil,
-                    remaining: nil,
-                    unit: .tokens,
-                    modelName: "OpenAI Codex",
-                    resetDescription: nil,
-                    statusMessage: nil,
-                    lastUpdated: Date()
-                )
-            }
+            )
         }
 
-        return nil
+        return QuotaInfo(
+            used: usedPercent,
+            limit: 100.0,
+            remaining: primaryWindow.remainingPercent,
+            unit: .percentage,
+            modelName: "OpenAI Codex",
+            resetDescription: primaryWindow.resetDescription,
+            statusMessage: nil,
+            subQuotas: subQuotas,
+            lastUpdated: Date()
+        )
     }
 
-    private static func formatResetTime(_ timestamp: Double?, includeWeekday: Bool = false) -> String? {
-        guard let timestamp else { return nil }
-        let resetDate = Date(timeIntervalSince1970: timestamp)
+    /// 生成单个额度窗口。重置时间已过说明窗口已刷新，按 100% 剩余处理，
+    /// 避免在下一次会话事件产生前一直停留在旧的 0%。
+    private static func makeQuotaWindow(
+        label: String,
+        usedPercent: Double,
+        resetsAt: Double?,
+        includeWeekday: Bool
+    ) -> SubQuotaInfo {
+        if let resetsAt {
+            let resetDate = Date(timeIntervalSince1970: resetsAt)
+            if resetDate <= Date() {
+                return SubQuotaInfo(label: label, remainingPercent: 100.0, resetDescription: "已重置")
+            }
+            return SubQuotaInfo(
+                label: label,
+                remainingPercent: max(100.0 - usedPercent, 0.0),
+                resetDescription: Self.formatResetTime(resetDate, includeWeekday: includeWeekday)
+            )
+        }
+        return SubQuotaInfo(
+            label: label,
+            remainingPercent: max(100.0 - usedPercent, 0.0),
+            resetDescription: nil
+        )
+    }
+
+    private static func formatResetTime(_ resetDate: Date, includeWeekday: Bool = false) -> String? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = includeWeekday ? "E HH:mm" : "HH:mm"
