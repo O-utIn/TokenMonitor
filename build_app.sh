@@ -16,6 +16,14 @@ mkdir -p "${MACOS_DIR}"
 
 cp "${BUILD_DIR}/${APP_NAME}" "${MACOS_DIR}/${APP_NAME}"
 
+# SwiftPM 资源包（应用原生图标等）
+RESOURCE_BUNDLE="${BUILD_DIR}/${APP_NAME}_TokenMonitor.bundle"
+if [ -d "${RESOURCE_BUNDLE}" ]; then
+    mkdir -p "${CONTENTS_DIR}/Resources"
+    rm -rf "${CONTENTS_DIR}/Resources/${APP_NAME}_TokenMonitor.bundle"
+    cp -R "${RESOURCE_BUNDLE}" "${CONTENTS_DIR}/Resources/"
+fi
+
 cat > "${CONTENTS_DIR}/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,9 +38,9 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.7</string>
+    <string>1.1.8</string>
     <key>CFBundleVersion</key>
-    <string>9</string>
+    <string>10</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>

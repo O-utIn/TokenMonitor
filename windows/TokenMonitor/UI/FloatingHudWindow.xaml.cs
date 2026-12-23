@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using TokenMonitor.Models;
 using TokenMonitor.Providers;
+using TokenMonitor.Services;
 using MediaColor = System.Windows.Media.Color;
 using MediaColorConverter = System.Windows.Media.ColorConverter;
 
@@ -181,22 +182,39 @@ public partial class FloatingHudWindow : Window
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var iconBox = new Border
+        var nativeIcon = ProviderIconResolver.GetIcon(snap.Id);
+        UIElement iconChild;
+        if (nativeIcon is null)
         {
-            Width = 26,
-            Height = 26,
-            CornerRadius = new CornerRadius(7),
-            Background = accentBgBrush,
-            Margin = new Thickness(0, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new Ellipse
+            iconChild = new Ellipse
             {
                 Width = 8,
                 Height = 8,
                 Fill = accentBrush,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
-            }
+            };
+        }
+        else
+        {
+            iconChild = new System.Windows.Controls.Image
+            {
+                Source = nativeIcon,
+                Width = 26,
+                Height = 26,
+                Stretch = System.Windows.Media.Stretch.Uniform
+            };
+        }
+
+        var iconBox = new Border
+        {
+            Width = 26,
+            Height = 26,
+            CornerRadius = new CornerRadius(7),
+            Background = nativeIcon is null ? accentBgBrush : System.Windows.Media.Brushes.Transparent,
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = iconChild
         };
         topGrid.Children.Add(iconBox);
 

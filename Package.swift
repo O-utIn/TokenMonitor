@@ -15,7 +15,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "TokenMonitor",
-            path: "Sources/TokenMonitor"
+            path: "Sources/TokenMonitor",
+            resources: [
+                .process("Resources")
+            ]
         )
     ]
 )

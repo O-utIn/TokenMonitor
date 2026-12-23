@@ -141,12 +141,20 @@ struct SettingsView: View {
                 .help("拖动调整顺序")
 
             ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(info.accentColor.opacity(0.16))
-                    .frame(width: 28, height: 28)
-                Image(systemName: info.iconName)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(info.accentColor)
+                if let nativeIcon = ProviderIcon.image(for: info.id) {
+                    Image(nsImage: nativeIcon)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 28, height: 28)
+                } else {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(info.accentColor.opacity(0.16))
+                        .frame(width: 28, height: 28)
+                    Image(systemName: info.iconName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(info.accentColor)
+                }
             }
 
             VStack(alignment: .leading, spacing: 2) {

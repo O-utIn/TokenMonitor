@@ -131,12 +131,20 @@ struct ToolCardView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(snapshot.accentColor.opacity(0.16))
-                        .frame(width: 26, height: 26)
-                    Image(systemName: snapshot.iconName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(snapshot.accentColor)
+                    if let nativeIcon = ProviderIcon.image(for: snapshot.id) {
+                        Image(nsImage: nativeIcon)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 26, height: 26)
+                    } else {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(snapshot.accentColor.opacity(0.16))
+                            .frame(width: 26, height: 26)
+                        Image(systemName: snapshot.iconName)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(snapshot.accentColor)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 1) {
