@@ -33,6 +33,8 @@
 
 ## 快速开始
 
+普通用户无需从源码构建，可直接前往 **[Releases](https://github.com/O-utIn/TokenMonitor/releases/latest)** 下载对应平台的最新预编译包（macOS 下载 `TokenMonitor-macOS.zip`，Windows 下载 `TokenMonitor-win-x64.zip` 或单文件 `TokenMonitor.exe`）。以下为从源码构建 / 运行的方式。
+
 ### macOS
 ```bash
 git clone https://github.com/O-utIn/TokenMonitor.git
@@ -40,7 +42,7 @@ cd TokenMonitor
 ./build_app.sh && open TokenMonitor.app
 ```
 
-> **从 Release 下载安装**：`build_app.sh` 会为应用做 ad-hoc 签名，但未做 Apple 公证。
+> **从 [Release](https://github.com/O-utIn/TokenMonitor/releases/latest) 下载安装**：`build_app.sh` 会为应用做 ad-hoc 签名，但未做 Apple 公证。
 > 首次打开若提示「Apple 无法验证“TokenMonitor”是否包含可能危害 Mac 安全或泄漏隐私的恶意软件」：
 > 1. 点击「完成」，打开「系统设置 → 隐私与安全性」，在「安全性」一栏点击「仍要打开」并输入密码；
 > 2. 或直接在终端移除隔离标记后双击打开：
@@ -51,6 +53,9 @@ cd TokenMonitor
 > 若提示「已损坏，无法打开」，说明下载的是旧版本包，请重新下载最新附件。
 
 ### Windows
+
+> **从 [Release](https://github.com/O-utIn/TokenMonitor/releases/latest) 下载安装**：下载 `TokenMonitor-win-x64.zip` 解压后运行，或直接使用单文件 `TokenMonitor.exe`（无需安装 .NET，含应用图标）。
+
 ```powershell
 git clone https://github.com/O-utIn/TokenMonitor.git
 cd TokenMonitor\windows\TokenMonitor
