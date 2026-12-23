@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using Color = System.Windows.Media.Color;
 using System.Windows.Shapes;
 using TokenMonitor.Models;
 using TokenMonitor.Providers;

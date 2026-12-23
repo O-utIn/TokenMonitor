@@ -11,7 +11,6 @@ global using MessageBox = System.Windows.MessageBox;
 global using ColorConverter = System.Windows.Media.ColorConverter;
 global using Brush = System.Windows.Media.Brush;
 global using Brushes = System.Windows.Media.Brushes;
-global using Color = System.Windows.Media.Color;
 global using Point = System.Windows.Point;
 global using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 global using DragEventArgs = System.Windows.DragEventArgs;
