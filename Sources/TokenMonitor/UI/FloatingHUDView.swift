@@ -34,12 +34,21 @@ struct FloatingHUDView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.ultraThinMaterial)
+        .overlay {
+            // 明确指定明亮/暗色时叠加色调；跟随背景则保持系统毛玻璃原样
+            switch store.hudTheme {
+            case .light: Color.white.opacity(0.55)
+            case .dark: Color.black.opacity(0.38)
+            case .system: Color.clear
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                .stroke(Color.primary.opacity(0.14), lineWidth: 1)
         )
         .shadow(color: Color.black.opacity(0.28), radius: 16, x: 0, y: 8)
+        .preferredColorScheme(store.hudTheme.colorScheme)
     }
 
     private var headerBar: some View {

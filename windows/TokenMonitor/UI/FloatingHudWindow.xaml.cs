@@ -34,6 +34,14 @@ public partial class FloatingHudWindow : Window
         _openSettings = openSettings;
 
         ApplySavedSize();
+        HudThemeService.ApplyTo(Resources);
+        HudThemeService.Changed += HudThemeService_Changed;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
+        Closed += (_, _) =>
+        {
+            HudThemeService.Changed -= HudThemeService_Changed;
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
+        };
 
         var workArea = SystemParameters.WorkArea;
         Left = workArea.Right - Width - 16;
@@ -42,6 +50,27 @@ public partial class FloatingHudWindow : Window
         _store.SnapshotsUpdated += () => Dispatcher.Invoke(RenderSnapshots);
         RenderSnapshots();
     }
+
+    private void HudThemeService_Changed() => Dispatcher.Invoke(ApplyTheme);
+
+    private void SystemEvents_UserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        // 跟随背景模式下，系统明暗主题变化时同步刷新
+        if (HudThemeService.Current == HudTheme.System &&
+            e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.VisualStyle)
+        {
+            Dispatcher.Invoke(ApplyTheme);
+        }
+    }
+
+    private void ApplyTheme()
+    {
+        HudThemeService.ApplyTo(Resources);
+        RenderSnapshots();
+    }
+
+    private Brush BrushFromResource(string key) =>
+        FindResource(key) as Brush ?? System.Windows.Media.Brushes.Transparent;
 
     private void ApplySavedSize()
     {
@@ -122,14 +151,14 @@ public partial class FloatingHudWindow : Window
 
         if (runningCount > 0)
         {
-            StatusPill.Background = BrushFromHex("#333B82F6");
-            StatusPillText.Foreground = BrushFromHex("#60A5FA");
+            StatusPill.Background = BrushFromResource("HudStatusPillBg");
+            StatusPillText.Foreground = BrushFromResource("HudStatusPillText");
             StatusPillText.Text = $"{runningCount} 运行中";
         }
         else
         {
             StatusPill.Background = System.Windows.Media.Brushes.Transparent;
-            StatusPillText.Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush");
+            StatusPillText.Foreground = BrushFromResource("HudTextSecondaryBrush");
             StatusPillText.Text = $"{activeCount}/{_store.Snapshots.Count} 在线";
         }
 
@@ -144,7 +173,7 @@ public partial class FloatingHudWindow : Window
             CardsContainer.Children.Add(new TextBlock
             {
                 Text = "暂无启用的监控工具，请在设置中开启。",
-                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                Foreground = BrushFromResource("HudTextSecondaryBrush"),
                 FontSize = 11.5,
                 Margin = new Thickness(4, 8, 4, 8)
             });
@@ -166,8 +195,8 @@ public partial class FloatingHudWindow : Window
 
         var card = new Border
         {
-            Background = BrushFromHex("#0DFFFFFF"),
-            BorderBrush = BrushFromHex("#18FFFFFF"),
+            Background = BrushFromResource("HudCardBrush"),
+            BorderBrush = BrushFromResource("HudCardBorderBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(9),
@@ -223,7 +252,7 @@ public partial class FloatingHudWindow : Window
         titleRow.Children.Add(new TextBlock
         {
             Text = snap.Name,
-            Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
+            Foreground = BrushFromResource("HudTextPrimaryBrush"),
             FontSize = 12,
             FontWeight = FontWeights.SemiBold
         });
@@ -232,7 +261,7 @@ public partial class FloatingHudWindow : Window
             titleRow.Children.Add(new TextBlock
             {
                 Text = snap.Quota.ModelName,
-                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                Foreground = BrushFromResource("HudTextSecondaryBrush"),
                 FontSize = 9.5,
                 Margin = new Thickness(5, 2, 0, 0)
             });
@@ -244,7 +273,7 @@ public partial class FloatingHudWindow : Window
             middleStack.Children.Add(new TextBlock
             {
                 Text = snap.TaskSummary,
-                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                Foreground = BrushFromResource("HudTextSecondaryBrush"),
                 FontSize = 10,
                 Margin = new Thickness(0, 1, 0, 0)
             });
@@ -336,7 +365,7 @@ public partial class FloatingHudWindow : Window
         leftPanel.Children.Add(new TextBlock
         {
             Text = leftLabel,
-            Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
+            Foreground = BrushFromResource("HudTextPrimaryBrush"),
             FontSize = 10.5,
             FontWeight = FontWeights.Medium
         });
@@ -345,7 +374,7 @@ public partial class FloatingHudWindow : Window
             leftPanel.Children.Add(new TextBlock
             {
                 Text = $"· {resetDescription}",
-                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                Foreground = BrushFromResource("HudTextSecondaryBrush"),
                 FontSize = 9.5,
                 Margin = new Thickness(4, 1, 0, 0)
             });
@@ -357,7 +386,7 @@ public partial class FloatingHudWindow : Window
             var pct = new TextBlock
             {
                 Text = rightPercent,
-                Foreground = isLow ? BrushFromHex("#EF4444") : (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                Foreground = isLow ? BrushFromHex("#EF4444") : BrushFromResource("HudTextSecondaryBrush"),
                 FontSize = 10,
                 FontWeight = FontWeights.SemiBold
             };
@@ -377,7 +406,7 @@ public partial class FloatingHudWindow : Window
                 Height = 5,
                 Margin = new Thickness(0, 3, 0, 0),
                 Foreground = barBrush,
-                Background = BrushFromHex("#1AFFFFFF"),
+                Background = BrushFromResource("HudProgressTrackBrush"),
                 BorderThickness = new Thickness(0)
             });
         }

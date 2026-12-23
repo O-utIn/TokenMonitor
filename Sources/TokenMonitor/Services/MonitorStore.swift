@@ -27,9 +27,16 @@ final class MonitorStore: ObservableObject {
     @Published var customConfigs: [CustomProviderConfig] = []
     /// 用户自定义的展示顺序（工具 id 列表），持久化在 UserDefaults。
     @Published var providerOrder: [String] = []
+    /// 浮窗外观主题，持久化在 UserDefaults。
+    @Published var hudTheme: HUDTheme {
+        didSet {
+            UserDefaults.standard.set(hudTheme.rawValue, forKey: Self.themeKey)
+        }
+    }
 
     private static let disabledKey = "TokenMonitor.disabledProviderIDs"
     private static let orderKey = "TokenMonitor.providerOrder"
+    private static let themeKey = "TokenMonitor.hudTheme"
 
     let builtInProviders: [ToolProvider] = [
         AntigravityProvider(),
@@ -81,6 +88,7 @@ final class MonitorStore: ObservableObject {
         let saved = UserDefaults.standard.stringArray(forKey: Self.disabledKey) ?? []
         self.disabledProviderIDs = Set(saved)
         self.providerOrder = UserDefaults.standard.stringArray(forKey: Self.orderKey) ?? []
+        self.hudTheme = HUDTheme(rawValue: UserDefaults.standard.string(forKey: Self.themeKey) ?? "") ?? .system
         reloadProviders()
         restartTimers()
         Task {

@@ -13,6 +13,21 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             List {
                 Section {
+                    Picker("浮窗主题", selection: $store.hudTheme) {
+                        ForEach(HUDTheme.allCases) { theme in
+                            Text(theme.displayName).tag(theme)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("外观")
+                } footer: {
+                    Text("「跟随背景」会随系统明暗外观自动切换浮窗样式。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section {
                     ForEach(store.providerRows) { info in
                         providerRow(info)
                     }

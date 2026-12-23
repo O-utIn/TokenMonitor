@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var floatingPanel: FloatingPanel?
     private var settingsWindow: NSWindow?
     private let store = MonitorStore()
+    private var themeObserver: NSObjectProtocol?
 
     private static let panelWidthKey = "TokenMonitor.panelWidth"
     private static let panelHeightKey = "TokenMonitor.panelHeight"
@@ -30,6 +31,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         setupMenuBar()
         setupFloatingPanel()
+        observeThemeChanges()
+    }
+
+    private func observeThemeChanges() {
+        themeObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let appearance = self.store.hudTheme.nsAppearance
+            self.floatingPanel?.appearance = appearance
+            self.settingsWindow?.appearance = appearance
+        }
     }
 
     private func setupMenuBar() {
@@ -96,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hostingView.sizingOptions = []
         hostingView.autoresizingMask = [.width, .height]
         panel.contentView = hostingView
+        panel.appearance = store.hudTheme.nsAppearance
         panel.makeKeyAndOrderFront(nil)
 
         self.floatingPanel = panel
@@ -168,6 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.title = "TokenMonitor 设置"
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: SettingsView(store: store))
+            window.appearance = store.hudTheme.nsAppearance
             window.center()
             self.settingsWindow = window
         }

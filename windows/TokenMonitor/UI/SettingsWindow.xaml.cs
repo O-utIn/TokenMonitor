@@ -28,7 +28,32 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         _store = store;
         _store.SnapshotsUpdated += Store_SnapshotsUpdated;
+        InitThemeSelection();
         RenderProviderOrderList();
+    }
+
+    private bool _loadingTheme;
+
+    private void InitThemeSelection()
+    {
+        _loadingTheme = true;
+        var radio = HudThemeService.Current switch
+        {
+            HudTheme.Light => ThemeLight,
+            HudTheme.Dark => ThemeDark,
+            _ => ThemeSystem
+        };
+        radio.IsChecked = true;
+        _loadingTheme = false;
+    }
+
+    private void ThemeRadio_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loadingTheme) return;
+        var theme = sender == ThemeLight ? HudTheme.Light
+            : sender == ThemeDark ? HudTheme.Dark
+            : HudTheme.System;
+        HudThemeService.Set(theme);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
