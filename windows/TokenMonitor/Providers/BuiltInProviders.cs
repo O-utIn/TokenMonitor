@@ -513,6 +513,16 @@ public sealed class CodexProvider : IToolProvider
                     {
                         sb.AppendLine($"  latest: {fi.FullName} ({fi.Length} bytes, {fi.LastWriteTime:yyyy-MM-dd HH:mm:ss})");
                     }
+
+                    // 尝试解析最近会话，便于诊断 IDE 场景下是否读到额度（文件被占用/格式变化等）
+                    foreach (var fi in files.Take(3))
+                    {
+                        var parsed = ParseSessionFile(fi.FullName);
+                        sb.AppendLine("  parse " + Path.GetFileName(fi.FullName) + ": " +
+                            (parsed is null
+                                ? "no quota events"
+                                : $"{(parsed.Value.IsRateLimit ? "rate_limits" : "token_count")} used={parsed.Value.Quota.Used} subs={parsed.Value.Quota.SubQuotas?.Count ?? 0}"));
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -547,54 +557,122 @@ public sealed class CodexProvider : IToolProvider
         QuotaInfo? tokenFallback = null;
         foreach (var file in recentFiles)
         {
-            try
-            {
-                var lines = File.ReadAllLines(file.FullName);
-                QuotaInfo? fileTokenQuota = null;
-                for (var i = lines.Length - 1; i >= 0; i--)
-                {
-                    var line = lines[i];
-                    if (!line.Contains("rate_limits") && !line.Contains("token_count")) continue;
-
-                    using var doc = JsonDocument.Parse(line);
-                    var payload = doc.RootElement.TryGetProperty("payload", out var p) && p.ValueKind == JsonValueKind.Object
-                        ? p
-                        : doc.RootElement;
-                    if (payload.ValueKind != JsonValueKind.Object) continue;
-
-                    // 限额用尽时 Codex 会追加 primary/secondary 为 null 的事件（limit_id = "premium"），
-                    // 这类事件没有额度数据，跳过并继续向前查找最近一条有效事件。
-                    if (payload.TryGetProperty("rate_limits", out var rateLimits) &&
-                        rateLimits.ValueKind == JsonValueKind.Object)
-                    {
-                        var quota = QuotaFromRateLimits(rateLimits);
-                        if (quota is not null) return quota;
-                    }
-
-                    if (fileTokenQuota is null &&
-                        payload.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object &&
-                        info.TryGetProperty("total_token_usage", out var totalUsage) && totalUsage.ValueKind == JsonValueKind.Object &&
-                        totalUsage.TryGetProperty("total_tokens", out var totalEl) && totalEl.TryGetDouble(out var totalTokens))
-                    {
-                        fileTokenQuota = new QuotaInfo
-                        {
-                            Used = totalTokens,
-                            Unit = QuotaUnit.Tokens,
-                            ModelName = "OpenAI Codex",
-                            LastUpdated = DateTime.Now
-                        };
-                    }
-                }
-
-                tokenFallback ??= fileTokenQuota;
-            }
-            catch
-            {
-                // Ignore malformed JSONL
-            }
+            var result = ParseSessionFile(file.FullName);
+            if (result is null) continue;
+            if (result.Value.IsRateLimit) return result.Value.Quota;
+            tokenFallback ??= result.Value.Quota;
         }
 
         return tokenFallback;
+    }
+
+    /// <summary>
+    /// 解析单个会话文件。会话文件可能上百 MB 且正被 Codex（IDE 插件常驻进程）写入，
+    /// 因此先以共享读写方式只读尾部 2MB 反向扫描；尾部没有可用事件时再回退整文件读取。
+    /// </summary>
+    private static (QuotaInfo Quota, bool IsRateLimit)? ParseSessionFile(string path)
+    {
+        var tail = ReadTail(path, 2 * 1024 * 1024);
+        if (tail is not null)
+        {
+            var tailResult = ParseLines(tail);
+            if (tailResult is not null) return tailResult;
+        }
+
+        string[] full;
+        try
+        {
+            full = ReadAllLinesShared(path);
+        }
+        catch
+        {
+            return null;
+        }
+        return ParseLines(full);
+    }
+
+    /// <summary>以 FileShare.ReadWrite | FileShare.Delete 读取全部行，避免与 Codex 进程的写入冲突。</summary>
+    private static string[] ReadAllLinesShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var lines = new List<string>();
+        while (reader.ReadLine() is { } line) lines.Add(line);
+        return lines.ToArray();
+    }
+
+    /// <summary>读取文件末尾最多 maxBytes 字节；若从中间截断会丢弃第一行（可能不完整）。</summary>
+    private static string[]? ReadTail(string path, int maxBytes)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var size = stream.Length;
+            var start = size > maxBytes ? size - maxBytes : 0;
+            if (start > 0) stream.Seek(start, SeekOrigin.Begin);
+
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var text = reader.ReadToEnd();
+            if (text.Length == 0) return null;
+
+            var lines = text.Split('\n');
+            // 从文件中间开始读时，第一行可能是不完整的一行，丢弃
+            if (start <= 0) return lines;
+            return lines.Length > 1 ? lines[1..] : Array.Empty<string>();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>反向扫描行，返回最近一条有效额度事件（rate_limits）或累计 token 兜底。</summary>
+    private static (QuotaInfo Quota, bool IsRateLimit)? ParseLines(IReadOnlyList<string> lines)
+    {
+        QuotaInfo? fileTokenQuota = null;
+        for (var i = lines.Count - 1; i >= 0; i--)
+        {
+            var line = lines[i];
+            if (!line.Contains("rate_limits") && !line.Contains("token_count")) continue;
+
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var payload = doc.RootElement.TryGetProperty("payload", out var p) && p.ValueKind == JsonValueKind.Object
+                    ? p
+                    : doc.RootElement;
+                if (payload.ValueKind != JsonValueKind.Object) continue;
+
+                // 限额用尽时 Codex 会追加 primary/secondary 为 null 的事件（limit_id = "premium"），
+                // 这类事件没有额度数据，跳过并继续向前查找最近一条有效事件。
+                if (payload.TryGetProperty("rate_limits", out var rateLimits) &&
+                    rateLimits.ValueKind == JsonValueKind.Object)
+                {
+                    var quota = QuotaFromRateLimits(rateLimits);
+                    if (quota is not null) return (quota, true);
+                }
+
+                if (fileTokenQuota is null &&
+                    payload.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object &&
+                    info.TryGetProperty("total_token_usage", out var totalUsage) && totalUsage.ValueKind == JsonValueKind.Object &&
+                    totalUsage.TryGetProperty("total_tokens", out var totalEl) && totalEl.TryGetDouble(out var totalTokens))
+                {
+                    fileTokenQuota = new QuotaInfo
+                    {
+                        Used = totalTokens,
+                        Unit = QuotaUnit.Tokens,
+                        ModelName = "OpenAI Codex",
+                        LastUpdated = DateTime.Now
+                    };
+                }
+            }
+            catch
+            {
+                // Ignore malformed JSONL lines
+            }
+        }
+
+        return fileTokenQuota is null ? null : (fileTokenQuota, false);
     }
 
     /// <summary>从一条 rate_limits 事件生成额度信息；缺少有效 primary 数据时返回 null。</summary>

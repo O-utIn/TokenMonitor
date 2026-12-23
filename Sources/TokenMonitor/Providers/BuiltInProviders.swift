@@ -232,49 +232,80 @@ final class CodexProvider: ToolProvider {
         // 最近几个会话文件都看一下：新会话可能还没产生额度事件，数据在稍早的会话里
         var tokenFallback: QuotaInfo?
         for file in files.prefix(3) {
-            guard let content = try? String(contentsOfFile: file.path, encoding: .utf8) else { continue }
-
-            var fileTokenQuota: QuotaInfo?
-            // Scan lines in reverse for the latest valid rate_limits / token_count event
-            for line in content.split(separator: "\n").reversed() {
-                guard line.contains("rate_limits") || line.contains("token_count"),
-                      let data = line.data(using: .utf8),
-                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                    continue
-                }
-
-                let payload = (json["payload"] as? [String: Any]) ?? json
-
-                // 限额用尽时 Codex 会追加 primary/secondary 为 null 的事件（limit_id = "premium"），
-                // 这类事件没有额度数据，跳过并继续向前查找最近一条有效事件。
-                if let rateLimits = payload["rate_limits"] as? [String: Any],
-                   let quota = Self.quotaFromRateLimits(rateLimits) {
-                    return quota
-                }
-
-                if fileTokenQuota == nil,
-                   let info = payload["info"] as? [String: Any],
-                   let totalUsage = info["total_token_usage"] as? [String: Any],
-                   let totalTokens = totalUsage["total_tokens"] as? Double {
-                    fileTokenQuota = QuotaInfo(
-                        used: totalTokens,
-                        limit: nil,
-                        remaining: nil,
-                        unit: .tokens,
-                        modelName: "OpenAI Codex",
-                        resetDescription: nil,
-                        statusMessage: nil,
-                        lastUpdated: Date()
-                    )
-                }
-            }
-
-            if tokenFallback == nil {
-                tokenFallback = fileTokenQuota
-            }
+            guard let result = Self.parseSessionFile(path: file.path) else { continue }
+            if result.isRateLimit { return result.quota }
+            if tokenFallback == nil { tokenFallback = result.quota }
         }
 
         return tokenFallback
+    }
+
+    /// 解析单个会话文件。会话文件可能上百 MB 且正被 Codex 进程写入，
+    /// 因此先只读尾部 2MB 反向扫描；尾部没有可用事件时再回退整文件读取。
+    private static func parseSessionFile(path: String) -> (quota: QuotaInfo, isRateLimit: Bool)? {
+        if let tail = Self.readTail(ofFile: path, maxBytes: 2 * 1024 * 1024),
+           let result = Self.parseLines(Array(tail.split(separator: "\n"))) {
+            return result
+        }
+        guard let full = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        return Self.parseLines(Array(full.split(separator: "\n")))
+    }
+
+    /// 读取文件末尾最多 maxBytes 字节；若从中间截断会丢弃第一行（可能不完整）。
+    private static func readTail(ofFile path: String, maxBytes: Int) -> String? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+
+        let size = (try? handle.seekToEnd()) ?? 0
+        let start = size > UInt64(maxBytes) ? size - UInt64(maxBytes) : 0
+        try? handle.seek(toOffset: start)
+        guard let data = try? handle.readToEnd(), !data.isEmpty else { return nil }
+
+        var text = String(decoding: data, as: UTF8.self)
+        if start > 0, let newline = text.firstIndex(of: "\n") {
+            text = String(text[text.index(after: newline)...])
+        }
+        return text
+    }
+
+    /// 反向扫描行，返回最近一条有效额度事件（rate_limits）或累计 token 兜底。
+    private static func parseLines(_ lines: [Substring]) -> (quota: QuotaInfo, isRateLimit: Bool)? {
+        var fileTokenQuota: QuotaInfo?
+        for line in lines.reversed() {
+            guard line.contains("rate_limits") || line.contains("token_count"),
+                  let data = line.data(using: .utf8),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                continue
+            }
+
+            let payload = (json["payload"] as? [String: Any]) ?? json
+
+            // 限额用尽时 Codex 会追加 primary/secondary 为 null 的事件（limit_id = "premium"），
+            // 这类事件没有额度数据，跳过并继续向前查找最近一条有效事件。
+            if let rateLimits = payload["rate_limits"] as? [String: Any],
+               let quota = Self.quotaFromRateLimits(rateLimits) {
+                return (quota, true)
+            }
+
+            if fileTokenQuota == nil,
+               let info = payload["info"] as? [String: Any],
+               let totalUsage = info["total_token_usage"] as? [String: Any],
+               let totalTokens = totalUsage["total_tokens"] as? Double {
+                fileTokenQuota = QuotaInfo(
+                    used: totalTokens,
+                    limit: nil,
+                    remaining: nil,
+                    unit: .tokens,
+                    modelName: "OpenAI Codex",
+                    resetDescription: nil,
+                    statusMessage: nil,
+                    lastUpdated: Date()
+                )
+            }
+        }
+
+        guard let tokenQuota = fileTokenQuota else { return nil }
+        return (tokenQuota, false)
     }
 
     /// 从一条 rate_limits 事件生成额度信息；缺少有效 primary 数据时返回 nil。
