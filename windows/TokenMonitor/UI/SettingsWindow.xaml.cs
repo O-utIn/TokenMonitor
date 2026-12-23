@@ -8,12 +8,6 @@ using System.Windows.Shapes;
 using TokenMonitor.Models;
 using TokenMonitor.Providers;
 using TokenMonitor.Services;
-using Point = System.Windows.Point;
-using Brush = System.Windows.Media.Brush;
-using Color = System.Windows.Media.Color;
-using Brushes = System.Windows.Media.Brushes;
-using MouseEventArgs = System.Windows.Input.MouseEventArgs;
-using DragEventArgs = System.Windows.DragEventArgs;
 
 namespace TokenMonitor;
 
@@ -331,7 +325,7 @@ public partial class SettingsWindow : Window
                 Width = 8,
                 Height = 8,
                 Fill = accent,
-                HorizontalAlignment = HorizontalAlignment.Center,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             }
         };

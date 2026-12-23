@@ -4,10 +4,6 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using TokenMonitor.Providers;
 using TokenMonitor.Services;
-using Brush = System.Windows.Media.Brush;
-using Brushes = System.Windows.Media.Brushes;
-using Color = System.Windows.Media.Color;
-using ColorConverter = System.Windows.Media.ColorConverter;
 
 namespace TokenMonitor;
 
