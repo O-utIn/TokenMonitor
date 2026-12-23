@@ -801,7 +801,7 @@ public sealed class DeepSeekHarnessProvider : IToolProvider
         var processes = await ProcessProbe.FindProcessesAsync([
             "deepseek harness", "deepseekharness", "deepseek-harness", "deepseek_harness"
         ]);
-        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 2.0, stateKey: Id);
+        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 5.0, stateKey: Id);
     }
 
     public async Task<QuotaInfo?> FetchQuotaAsync()

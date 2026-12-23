@@ -472,7 +472,7 @@ final class DeepSeekHarnessProvider: ToolProvider {
         let processes = await ProcessProbe.findProcesses(matching: [
             "deepseek harness", "DeepSeek Harness", "deepseekharness", "deepseek-harness", "deepseek_harness", "DeepSeekHarness"
         ])
-        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 2.0, stateKey: id)
+        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 5.0, stateKey: id)
     }
 
     func fetchQuota() async -> QuotaInfo? {
