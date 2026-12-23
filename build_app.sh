@@ -41,4 +41,10 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
 </plist>
 EOF
 
+echo "Ad-hoc signing ${APP_BUNDLE}..."
+# swift build 产出的可执行文件只有 linker-signed 签名，没有 bundle 的 _CodeSignature/CodeResources，
+# 下载后带 quarantine 标记会被 Gatekeeper 判定为「已损坏」。这里做一次完整的 ad-hoc 签名。
+codesign --force --deep --sign - "${APP_BUNDLE}"
+codesign --verify --deep --strict "${APP_BUNDLE}"
+
 echo "Done! You can run: open ${APP_BUNDLE}"

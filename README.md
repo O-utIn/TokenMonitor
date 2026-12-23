@@ -40,6 +40,13 @@ cd TokenMonitor
 ./build_app.sh && open TokenMonitor.app
 ```
 
+> **从 Release 下载安装**：`build_app.sh` 会为应用做 ad-hoc 签名，但未做 Apple 公证。
+> 首次打开若提示「无法验证开发者」，请将 `TokenMonitor.app` 拖入「应用程序」后**右键 → 打开**，或到「系统设置 → 隐私与安全性」点击「仍要打开」。
+> 若提示「已损坏，无法打开」，通常是旧版本包或拷贝过程丢失签名，请重新下载最新附件，或执行：
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/TokenMonitor.app
+> ```
+
 ### Windows
 ```powershell
 git clone https://github.com/O-utIn/TokenMonitor.git
