@@ -1,3 +1,4 @@
+using System.IO;
 using Microsoft.Data.Sqlite;
 
 namespace TokenMonitor.Services;
@@ -12,7 +13,7 @@ public static class WorkBuddySessionActivity
     /// <summary>返回是否存在进行中的会话；null 表示数据库不可读，调用方应回退到 CPU 判断。</summary>
     public static bool? IsWorking(WorkBuddyInstance instance)
     {
-        foreach (var dir in WorkBuddyQuotaClient.ConfigDirCandidates(instance))
+        foreach (var dir in WorkBuddyQuotaService.ConfigDirCandidates(instance))
         {
             var path = Path.Combine(dir, "workbuddy.db");
             if (!File.Exists(path)) continue;
