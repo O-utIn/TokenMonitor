@@ -13,7 +13,7 @@
     <AssemblyName>TokenMonitor</AssemblyName>
     <RootNamespace>TokenMonitor</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.2.5</Version>
+    <Version>1.2.6</Version>
     <Description>Lightweight Windows tray and floating HUD monitor for AI coding assistants.</Description>
   </PropertyGroup>
 

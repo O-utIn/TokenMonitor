@@ -36,12 +36,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func observeThemeChanges() {
         themeObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification,
+            forName: MonitorStore.themeDidChangeNotification,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            let appearance = self.store.hudTheme.nsAppearance
+        ) { [weak self] note in
+            guard let self, let theme = note.object as? HUDTheme else { return }
+            let appearance = theme.nsAppearance
             self.floatingPanel?.appearance = appearance
             self.settingsWindow?.appearance = appearance
         }

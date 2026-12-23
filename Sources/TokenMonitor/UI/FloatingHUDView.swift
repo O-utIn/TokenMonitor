@@ -33,19 +33,25 @@ struct FloatingHUDView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.ultraThinMaterial)
-        .overlay {
-            // 明确指定明亮/暗色时叠加色调；跟随背景则保持系统毛玻璃原样
+        // 色调必须放在背景层（.background），不能放 .overlay：
+        // overlay 会盖在内容之上，既把文字/卡片蒙灰，又会拦截按钮点击。
+        .background {
             switch store.hudTheme {
-            case .light: Color.white.opacity(0.55)
-            case .dark: Color.black.opacity(0.38)
-            case .system: Color.clear
+            case .light:
+                Color(white: 0.98).opacity(0.88)
+                    .background(.ultraThinMaterial)
+            case .dark:
+                Color(white: 0.10).opacity(0.86)
+                    .background(.ultraThinMaterial)
+            case .system:
+                Rectangle().fill(.ultraThinMaterial)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                .allowsHitTesting(false)
         )
         .shadow(color: Color.black.opacity(0.28), radius: 16, x: 0, y: 8)
         .preferredColorScheme(store.hudTheme.colorScheme)

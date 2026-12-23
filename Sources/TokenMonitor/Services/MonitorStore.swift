@@ -31,8 +31,11 @@ final class MonitorStore: ObservableObject {
     @Published var hudTheme: HUDTheme {
         didSet {
             UserDefaults.standard.set(hudTheme.rawValue, forKey: Self.themeKey)
+            NotificationCenter.default.post(name: Self.themeDidChangeNotification, object: hudTheme)
         }
     }
+
+    static let themeDidChangeNotification = Notification.Name("TokenMonitor.hudThemeDidChange")
 
     private static let disabledKey = "TokenMonitor.disabledProviderIDs"
     private static let orderKey = "TokenMonitor.providerOrder"
