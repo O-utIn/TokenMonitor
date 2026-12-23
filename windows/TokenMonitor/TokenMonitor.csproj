@@ -12,7 +12,7 @@
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <AssemblyName>TokenMonitor</AssemblyName>
     <RootNamespace>TokenMonitor</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Description>Lightweight Windows tray and floating HUD monitor for AI coding assistants.</Description>
   </PropertyGroup>
 
