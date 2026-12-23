@@ -42,7 +42,8 @@ final class CustomConfigProvider: ToolProvider {
         let processes = await ProcessProbe.findProcesses(matching: config.processKeywords)
         return ProcessProbe.evaluateState(
             processes: processes,
-            activeCpuThreshold: config.activeCpuThreshold ?? 2.0
+            activeCpuThreshold: config.activeCpuThreshold ?? 2.0,
+            stateKey: id
         )
     }
 

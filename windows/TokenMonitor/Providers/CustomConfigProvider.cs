@@ -51,7 +51,7 @@ public sealed class CustomConfigProvider : IToolProvider
     public async Task<(ToolTaskState State, string? Summary)> FetchStatusAsync()
     {
         var processes = await ProcessProbe.FindProcessesAsync(_config.ProcessKeywords);
-        return ProcessProbe.EvaluateState(processes, _config.ActiveCpuThreshold ?? 2.0);
+        return ProcessProbe.EvaluateState(processes, _config.ActiveCpuThreshold ?? 2.0, stateKey: Id);
     }
 
     public async Task<QuotaInfo?> FetchQuotaAsync()

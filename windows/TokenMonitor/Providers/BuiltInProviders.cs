@@ -28,7 +28,7 @@ public sealed class AntigravityProvider : IToolProvider
         var agyDir = Path.Combine(HomeDir, ".gemini", "antigravity");
         var logActive = Directory.Exists(agyDir) &&
                         (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(agyDir)).TotalSeconds < 15;
-        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 3.0, logRecentlyActive: logActive);
+        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 3.0, logRecentlyActive: logActive, stateKey: Id);
     }
 
     public async Task<QuotaInfo?> FetchQuotaAsync()
@@ -404,7 +404,7 @@ public sealed class CodexProvider : IToolProvider
     public async Task<(ToolTaskState State, string? Summary)> FetchStatusAsync()
     {
         var processes = await ProcessProbe.FindProcessesAsync(["codex"]);
-        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 2.0);
+        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 2.0, stateKey: Id);
     }
 
     public Task<QuotaInfo?> FetchQuotaAsync()
@@ -763,7 +763,7 @@ public sealed class WorkBuddyCNProvider : IToolProvider
             var lower = p.Name.ToLowerInvariant();
             return !lower.Contains("workbuddy ai") && !lower.Contains("workbuddy-ai") && !lower.Contains("workbuddyai");
         }).ToList();
-        return ProcessProbe.EvaluateState(cnOnly, activeCpuThreshold: 2.0);
+        return ProcessProbe.EvaluateState(cnOnly, activeCpuThreshold: 5.0, stateKey: Id);
     }
 
     public Task<QuotaInfo?> FetchQuotaAsync() => _resolver.FetchQuotaAsync();
@@ -780,7 +780,7 @@ public sealed class WorkBuddyAIProvider : IToolProvider
     public async Task<(ToolTaskState State, string? Summary)> FetchStatusAsync()
     {
         var processes = await ProcessProbe.FindProcessesAsync(["workbuddy ai", "workbuddy-ai", "workbuddyai"]);
-        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 2.0);
+        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 5.0, stateKey: Id);
     }
 
     public Task<QuotaInfo?> FetchQuotaAsync() => _resolver.FetchQuotaAsync();
@@ -801,7 +801,7 @@ public sealed class DeepSeekHarnessProvider : IToolProvider
         var processes = await ProcessProbe.FindProcessesAsync([
             "deepseek harness", "deepseekharness", "deepseek-harness", "deepseek_harness"
         ]);
-        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 2.0);
+        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 2.0, stateKey: Id);
     }
 
     public async Task<QuotaInfo?> FetchQuotaAsync()

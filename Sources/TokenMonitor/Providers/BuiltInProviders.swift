@@ -11,7 +11,7 @@ final class AntigravityProvider: ToolProvider {
     func fetchStatus() async -> (ToolTaskState, String?) {
         let processes = await ProcessProbe.findProcesses(matching: ["antigravity", "Antigravity"])
         let logActive = Self.isRecentlyModified(path: NSHomeDirectory() + "/.gemini/antigravity", withinSeconds: 15)
-        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 3.0, logRecentlyActive: logActive)
+        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 3.0, logRecentlyActive: logActive, stateKey: id)
     }
 
     func fetchQuota() async -> QuotaInfo? {
@@ -147,7 +147,7 @@ final class CodexProvider: ToolProvider {
 
     func fetchStatus() async -> (ToolTaskState, String?) {
         let processes = await ProcessProbe.findProcesses(matching: ["codex"])
-        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 2.0)
+        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 2.0, stateKey: id)
     }
 
     func fetchQuota() async -> QuotaInfo? {
@@ -454,7 +454,7 @@ final class WorkBuddyCNProvider: ToolProvider {
             let lower = proc.command.lowercased()
             return !lower.contains("workbuddy ai") && !lower.contains("workbuddy-ai") && !lower.contains("workbuddyai")
         }
-        return ProcessProbe.evaluateState(processes: cnOnly, activeCpuThreshold: 2.0)
+        return ProcessProbe.evaluateState(processes: cnOnly, activeCpuThreshold: 5.0, stateKey: id)
     }
 
     func fetchQuota() async -> QuotaInfo? {
@@ -472,7 +472,7 @@ final class DeepSeekHarnessProvider: ToolProvider {
         let processes = await ProcessProbe.findProcesses(matching: [
             "deepseek harness", "DeepSeek Harness", "deepseekharness", "deepseek-harness", "deepseek_harness", "DeepSeekHarness"
         ])
-        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 2.0)
+        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 2.0, stateKey: id)
     }
 
     func fetchQuota() async -> QuotaInfo? {
@@ -575,7 +575,7 @@ final class WorkBuddyAIProvider: ToolProvider {
 
     func fetchStatus() async -> (ToolTaskState, String?) {
         let processes = await ProcessProbe.findProcesses(matching: ["workbuddy ai", "workbuddy-ai", "workbuddyai", "WorkBuddy AI"])
-        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 2.0)
+        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 5.0, stateKey: id)
     }
 
     func fetchQuota() async -> QuotaInfo? {

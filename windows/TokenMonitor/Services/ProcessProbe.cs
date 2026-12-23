@@ -70,20 +70,31 @@ public static class ProcessProbe
         });
     }
 
+    /// <summary>记录各工具上一次是否处于「运行中」，用于状态滞回</summary>
+    private static readonly Dictionary<string, bool> LastRunningState = new(StringComparer.Ordinal);
+
     public static (Models.ToolTaskState State, string? Summary) EvaluateState(
         List<ProcessMatch> processes,
         double activeCpuThreshold = 2.0,
-        bool logRecentlyActive = false)
+        bool logRecentlyActive = false,
+        string? stateKey = null)
     {
         if (processes.Count == 0)
         {
+            if (stateKey is not null) LastRunningState[stateKey] = false;
             return logRecentlyActive
                 ? (Models.ToolTaskState.Running, "检测到近期活动")
                 : (Models.ToolTaskState.NotStarted, "未检测到运行进程");
         }
 
         var maxCpu = processes.Max(p => p.CpuPercent);
-        if (maxCpu >= activeCpuThreshold || logRecentlyActive)
+        // 滞回：进入「任务运行中」用较高阈值，退出用较低阈值，避免临界值来回跳
+        var wasRunning = stateKey is not null && LastRunningState.TryGetValue(stateKey, out var prev) && prev;
+        var threshold = wasRunning ? activeCpuThreshold * 0.45 : activeCpuThreshold;
+        var isRunning = maxCpu >= threshold || logRecentlyActive;
+        if (stateKey is not null) LastRunningState[stateKey] = isRunning;
+
+        if (isRunning)
         {
             return (Models.ToolTaskState.Running, $"活跃进程 {processes.Count} 个 (CPU {maxCpu:F1}%)");
         }
