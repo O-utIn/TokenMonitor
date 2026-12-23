@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 @main
 struct TokenMonitorApp: App {
@@ -18,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var floatingPanel: FloatingPanel?
     private var settingsWindow: NSWindow?
     private var spritePanel: SpritePanel?
+    private var spriteContainer: SpriteContainerView?
+    private var snapshotCancellable: AnyCancellable?
     private let store = MonitorStore()
     private var themeObserver: NSObjectProtocol?
     private var spriteObserver: NSObjectProtocol?
@@ -35,8 +38,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupFloatingPanel()
         observeThemeChanges()
         observeSpriteChanges()
+        observeSnapshotChanges()
         // 精灵开启时启动仅显示精灵，隐藏主浮窗；点击精灵再展开
         syncPanelAndSprite(initial: true)
+    }
+
+    private func observeSnapshotChanges() {
+        snapshotCancellable = store.$snapshots
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.spriteContainer?.runningCount = self?.store.runningCount ?? 0
+            }
     }
 
     private func observeSpriteChanges() {
@@ -68,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             spritePanel?.orderOut(nil)
             spritePanel = nil
+            spriteContainer = nil
         }
     }
 
@@ -90,14 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         container.onDragEnd = { origin in
             SpriteSettings.saveOrigin(origin)
         }
-        let hosting = NSHostingView(rootView: SpriteContentView(store: self.store))
-        hosting.sizingOptions = []
-        hosting.autoresizingMask = [.width, .height]
-        hosting.frame = container.bounds
-        container.addSubview(hosting)
+        container.runningCount = store.runningCount
         panel.contentView = container
         panel.appearance = store.hudTheme.nsAppearance
         self.spritePanel = panel
+        self.spriteContainer = container
     }
 
     private func showPanel() {
