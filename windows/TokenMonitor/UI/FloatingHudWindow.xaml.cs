@@ -1,9 +1,13 @@
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using TokenMonitor.Models;
+using TokenMonitor.Providers;
 using MediaColor = System.Windows.Media.Color;
 using MediaColorConverter = System.Windows.Media.ColorConverter;
 
@@ -14,11 +18,21 @@ public partial class FloatingHudWindow : Window
     private readonly MonitorStore _store;
     private readonly Action _openSettings;
 
+    private static string SizeSettingsPath => System.IO.Path.Combine(CustomConfigProvider.ConfigRootDir, "hud_size.json");
+
+    private sealed class HudSizeSettings
+    {
+        public double Width { get; set; }
+        public double Height { get; set; }
+    }
+
     public FloatingHudWindow(MonitorStore store, Action openSettings)
     {
         InitializeComponent();
         _store = store;
         _openSettings = openSettings;
+
+        ApplySavedSize();
 
         var workArea = SystemParameters.WorkArea;
         Left = workArea.Right - Width - 16;
@@ -27,6 +41,61 @@ public partial class FloatingHudWindow : Window
         _store.SnapshotsUpdated += () => Dispatcher.Invoke(RenderSnapshots);
         RenderSnapshots();
     }
+
+    private void ApplySavedSize()
+    {
+        try
+        {
+            if (!File.Exists(SizeSettingsPath)) return;
+            var saved = JsonSerializer.Deserialize<HudSizeSettings>(File.ReadAllText(SizeSettingsPath));
+            if (saved is null) return;
+
+            var workArea = SystemParameters.WorkArea;
+            var maxW = Math.Min(MaxWidth, Math.Max(MinWidth, workArea.Width));
+            var maxH = Math.Min(MaxHeight, Math.Max(MinHeight, workArea.Height));
+            if (saved.Width > 0) Width = Math.Clamp(saved.Width, MinWidth, maxW);
+            if (saved.Height > 0) Height = Math.Clamp(saved.Height, MinHeight, maxH);
+        }
+        catch
+        {
+            // Ignore corrupt size settings
+        }
+    }
+
+    private void SaveSize()
+    {
+        try
+        {
+            Directory.CreateDirectory(CustomConfigProvider.ConfigRootDir);
+            var settings = new HudSizeSettings { Width = Width, Height = Height };
+            File.WriteAllText(SizeSettingsPath, JsonSerializer.Serialize(settings));
+        }
+        catch
+        {
+            // Ignore write errors
+        }
+    }
+
+    private void ResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        var workArea = SystemParameters.WorkArea;
+        var maxW = Math.Min(MaxWidth, Math.Max(MinWidth, workArea.Width));
+        var maxH = Math.Min(MaxHeight, Math.Max(MinHeight, workArea.Height));
+
+        var newWidth = Math.Clamp(Width + e.HorizontalChange, MinWidth, maxW);
+        var newHeight = Math.Clamp(Height + e.VerticalChange, MinHeight, maxH);
+
+        // 向右下扩展时若超出屏幕右边缘，向左收回，保证手柄始终可见
+        if (Left + newWidth > workArea.Right)
+        {
+            Left = Math.Max(workArea.Left, workArea.Right - newWidth);
+        }
+
+        Width = newWidth;
+        Height = newHeight;
+    }
+
+    private void ResizeThumb_DragCompleted(object sender, DragCompletedEventArgs e) => SaveSize();
 
     private void HeaderBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {

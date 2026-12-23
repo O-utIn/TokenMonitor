@@ -318,6 +318,8 @@ public sealed class WorkBuddyCNProvider : IToolProvider
     public string DisplayName => "WorkBuddy (国内版)";
     public string AccentHex => "#8B5CF6";
 
+    private readonly WorkBuddyQuotaResolver _resolver = new(WorkBuddyInstance.CN);
+
     public async Task<(ToolTaskState State, string? Summary)> FetchStatusAsync()
     {
         var all = await ProcessProbe.FindProcessesAsync(["workbuddy"]);
@@ -329,24 +331,7 @@ public sealed class WorkBuddyCNProvider : IToolProvider
         return ProcessProbe.EvaluateState(cnOnly, activeCpuThreshold: 2.0);
     }
 
-    public Task<QuotaInfo?> FetchQuotaAsync()
-    {
-        var cnPath = Path.Combine(CustomConfigProvider.ConfigRootDir, "workbuddy_cn_quota.json");
-        var cached = CustomConfigProvider.ReadQuotaFile(cnPath);
-        if (cached is not null) return Task.FromResult<QuotaInfo?>(cached);
-
-        var legacyPath = Path.Combine(CustomConfigProvider.ConfigRootDir, "workbuddy_quota.json");
-        var legacy = CustomConfigProvider.ReadQuotaFile(legacyPath);
-        if (legacy is not null) return Task.FromResult<QuotaInfo?>(legacy);
-
-        return Task.FromResult<QuotaInfo?>(new QuotaInfo
-        {
-            Unit = QuotaUnit.Tokens,
-            ModelName = "国内版",
-            StatusMessage = "等待额度数据源接入",
-            LastUpdated = DateTime.Now
-        });
-    }
+    public Task<QuotaInfo?> FetchQuotaAsync() => _resolver.FetchQuotaAsync();
 }
 
 public sealed class WorkBuddyAIProvider : IToolProvider
@@ -355,26 +340,15 @@ public sealed class WorkBuddyAIProvider : IToolProvider
     public string DisplayName => "WorkBuddy AI (海外版)";
     public string AccentHex => "#06B6D4";
 
+    private readonly WorkBuddyQuotaResolver _resolver = new(WorkBuddyInstance.AI);
+
     public async Task<(ToolTaskState State, string? Summary)> FetchStatusAsync()
     {
         var processes = await ProcessProbe.FindProcessesAsync(["workbuddy ai", "workbuddy-ai", "workbuddyai"]);
         return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 2.0);
     }
 
-    public Task<QuotaInfo?> FetchQuotaAsync()
-    {
-        var cachePath = Path.Combine(CustomConfigProvider.ConfigRootDir, "workbuddy_ai_quota.json");
-        var cached = CustomConfigProvider.ReadQuotaFile(cachePath);
-        if (cached is not null) return Task.FromResult<QuotaInfo?>(cached);
-
-        return Task.FromResult<QuotaInfo?>(new QuotaInfo
-        {
-            Unit = QuotaUnit.Tokens,
-            ModelName = "海外版",
-            StatusMessage = "等待额度数据源接入",
-            LastUpdated = DateTime.Now
-        });
-    }
+    public Task<QuotaInfo?> FetchQuotaAsync() => _resolver.FetchQuotaAsync();
 }
 
 public sealed class DeepSeekHarnessProvider : IToolProvider

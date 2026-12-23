@@ -15,25 +15,68 @@ public partial class SettingsWindow : Window
         _store = store;
 
         DeepSeekKeyBox.Password = DeepSeekHarnessProvider.LoadDeepSeekApiKey();
-        RenderBuiltInList();
+        RenderProviderOrderList();
         RenderCustomList();
     }
 
-    private void RenderBuiltInList()
+    private void RenderProviderOrderList()
     {
-        BuiltInListPanel.Children.Clear();
-        foreach (var info in _store.BuiltInProviderInfos)
+        OrderListPanel.Children.Clear();
+        var rows = _store.ProviderRows;
+        for (var i = 0; i < rows.Count; i++)
         {
+            var info = rows[i];
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 4) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
             var cb = new System.Windows.Controls.CheckBox
             {
-                Content = info.DisplayName,
+                Content = info.IsBuiltIn ? info.DisplayName : $"{info.DisplayName} ({info.Id})",
                 IsChecked = _store.IsProviderEnabled(info.Id),
                 Foreground = System.Windows.Media.Brushes.WhiteSmoke,
-                Margin = new Thickness(0, 3, 0, 3)
+                VerticalAlignment = VerticalAlignment.Center
             };
             cb.Checked += (_, _) => _store.SetProviderEnabled(info.Id, true);
             cb.Unchecked += (_, _) => _store.SetProviderEnabled(info.Id, false);
-            BuiltInListPanel.Children.Add(cb);
+            row.Children.Add(cb);
+
+            var upBtn = new System.Windows.Controls.Button
+            {
+                Content = "↑",
+                ToolTip = "上移",
+                Padding = new Thickness(8, 2, 8, 2),
+                Margin = new Thickness(6, 0, 0, 0),
+                IsEnabled = i > 0,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            upBtn.Click += (_, _) =>
+            {
+                _store.MoveProvider(info.Id, -1);
+                RenderProviderOrderList();
+            };
+            Grid.SetColumn(upBtn, 1);
+            row.Children.Add(upBtn);
+
+            var downBtn = new System.Windows.Controls.Button
+            {
+                Content = "↓",
+                ToolTip = "下移",
+                Padding = new Thickness(8, 2, 8, 2),
+                Margin = new Thickness(6, 0, 0, 0),
+                IsEnabled = i < rows.Count - 1,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            downBtn.Click += (_, _) =>
+            {
+                _store.MoveProvider(info.Id, 1);
+                RenderProviderOrderList();
+            };
+            Grid.SetColumn(downBtn, 2);
+            row.Children.Add(downBtn);
+
+            OrderListPanel.Children.Add(row);
         }
     }
 
@@ -57,16 +100,13 @@ public partial class SettingsWindow : Window
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var cb = new System.Windows.Controls.CheckBox
+            var nameText = new TextBlock
             {
-                Content = $"{cfg.DisplayName} ({cfg.Id})",
-                IsChecked = _store.IsProviderEnabled(cfg.Id),
+                Text = $"{cfg.DisplayName} ({cfg.Id})",
                 Foreground = System.Windows.Media.Brushes.WhiteSmoke,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            cb.Checked += (_, _) => _store.SetProviderEnabled(cfg.Id, true);
-            cb.Unchecked += (_, _) => _store.SetProviderEnabled(cfg.Id, false);
-            row.Children.Add(cb);
+            row.Children.Add(nameText);
 
             var delBtn = new System.Windows.Controls.Button
             {
@@ -76,6 +116,7 @@ public partial class SettingsWindow : Window
             delBtn.Click += (_, _) =>
             {
                 _store.DeleteCustomProvider(cfg.Id);
+                RenderProviderOrderList();
                 RenderCustomList();
             };
             Grid.SetColumn(delBtn, 1);
@@ -149,6 +190,7 @@ public partial class SettingsWindow : Window
         };
 
         _store.SaveCustomProvider(config);
+        RenderProviderOrderList();
         RenderCustomList();
         TestResultText.Text = $"已保存自定义工具：{name}";
     }

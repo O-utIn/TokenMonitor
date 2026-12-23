@@ -19,6 +19,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private let store = MonitorStore()
 
+    private static let panelWidthKey = "TokenMonitor.panelWidth"
+    private static let panelHeightKey = "TokenMonitor.panelHeight"
+    private static let defaultPanelWidth: CGFloat = 310
+    private static let defaultPanelHeight: CGFloat = 360
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon; run as menu bar + floating HUD utility
         NSApp.setActivationPolicy(.accessory)
@@ -60,8 +65,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupFloatingPanel() {
         let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
-        let panelWidth: CGFloat = 310
-        let panelHeight: CGFloat = 360
+        let defaults = UserDefaults.standard
+        let savedWidth = defaults.double(forKey: Self.panelWidthKey)
+        let savedHeight = defaults.double(forKey: Self.panelHeightKey)
+        let panelWidth = clampPanelWidth(savedWidth > 0 ? CGFloat(savedWidth) : Self.defaultPanelWidth)
+        let panelHeight = clampPanelHeight(savedHeight > 0 ? CGFloat(savedHeight) : Self.defaultPanelHeight)
         let origin = NSPoint(
             x: screenFrame.maxX - panelWidth - 20,
             y: screenFrame.maxY - panelHeight - 20
@@ -75,14 +83,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             onOpenSettings: { [weak self] in
                 self?.openSettings()
+            },
+            onResize: { [weak self] delta in
+                self?.resizeFloatingPanel(by: delta)
+            },
+            onResizeEnd: { [weak self] in
+                self?.persistFloatingPanelSize()
             }
         )
         let hostingView = NSHostingView(rootView: hudView)
-        hostingView.sizingOptions = [.intrinsicContentSize]
+        // 面板尺寸由 FloatingPanel 自己控制，禁止 NSHostingView 依据内容固有尺寸反向撑开/压缩窗口
+        hostingView.sizingOptions = []
+        hostingView.autoresizingMask = [.width, .height]
         panel.contentView = hostingView
         panel.makeKeyAndOrderFront(nil)
 
         self.floatingPanel = panel
+    }
+
+    private func clampPanelWidth(_ width: CGFloat) -> CGFloat {
+        min(max(width, FloatingPanel.minimumSize.width), FloatingPanel.maximumSize.width)
+    }
+
+    private func clampPanelHeight(_ height: CGFloat) -> CGFloat {
+        min(max(height, FloatingPanel.minimumSize.height), FloatingPanel.maximumSize.height)
+    }
+
+    /// 右下角手柄拖动：固定左上角，向右/向下扩展或收缩，并限制在屏幕可见范围内。
+    private func resizeFloatingPanel(by delta: CGSize) {
+        guard let panel = floatingPanel else { return }
+        let frame = panel.frame
+        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? frame
+        let minW = FloatingPanel.minimumSize.width
+        let minH = FloatingPanel.minimumSize.height
+
+        // 顶部固定，向下延伸；宽度向右延伸
+        let top = frame.maxY
+        let maxWidthByScreen = max(minW, visible.maxX - frame.minX)
+        let maxHeightByScreen = max(minH, top - visible.minY)
+
+        let newWidth = min(clampPanelWidth(frame.width + delta.width), maxWidthByScreen)
+        let newHeight = min(clampPanelHeight(frame.height + delta.height), maxHeightByScreen)
+
+        var newFrame = frame
+        newFrame.size = NSSize(width: newWidth, height: newHeight)
+        newFrame.origin.y = top - newHeight
+        panel.setFrame(newFrame, display: true)
+    }
+
+    private func persistFloatingPanelSize() {
+        guard let frame = floatingPanel?.frame else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(Double(frame.width), forKey: Self.panelWidthKey)
+        defaults.set(Double(frame.height), forKey: Self.panelHeightKey)
     }
 
     @objc private func togglePanel() {

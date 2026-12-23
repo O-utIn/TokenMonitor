@@ -13,38 +13,15 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             List {
                 Section {
-                    ForEach(store.builtInProviderInfos) { info in
-                        builtInRow(info)
+                    ForEach(store.providerRows) { info in
+                        providerRow(info)
                     }
-                } header: {
-                    Text("内置工具")
-                        .font(.headline)
-                }
-
-                Section {
-                    if store.customConfigs.isEmpty {
-                        HStack {
-                            Spacer()
-                            VStack(spacing: 6) {
-                                Text("暂无自定义工具")
-                                    .foregroundStyle(.secondary)
-                                Button("添加第一个自定义工具") {
-                                    isCreatingNew = true
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                            }
-                            .padding(.vertical, 16)
-                            Spacer()
-                        }
-                    } else {
-                        ForEach(store.customConfigs) { config in
-                            customRow(config)
-                        }
+                    .onMove { source, destination in
+                        store.moveProviders(fromOffsets: source, toOffset: destination)
                     }
                 } header: {
                     HStack {
-                        Text("自定义工具")
+                        Text("工具与展示顺序")
                             .font(.headline)
                         Spacer()
                         Button {
@@ -59,12 +36,16 @@ struct SettingsView: View {
                         Button {
                             isCreatingNew = true
                         } label: {
-                            Label("添加", systemImage: "plus")
+                            Label("添加自定义工具", systemImage: "plus")
                                 .font(.caption)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     }
+                } footer: {
+                    Text("拖动行，或点击右侧 ↑ ↓ 按钮调整顺序，顺序会同步到浮窗中工具的展示次序；关闭开关的工具不会显示在浮窗中。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .listStyle(.inset(alternatesRowBackgrounds: true))
@@ -146,11 +127,19 @@ struct SettingsView: View {
         }
     }
 
-    private func builtInRow(_ info: BuiltInProviderInfo) -> some View {
+    private func providerRow(_ info: ProviderRowInfo) -> some View {
         let enabled = store.isProviderEnabled(info.id)
         let snapshot = store.snapshots.first(where: { $0.id == info.id })
+        let customConfig = store.customConfigs.first(where: { $0.id == info.id })
+        let rows = store.providerRows
+        let index = rows.firstIndex(where: { $0.id == info.id }) ?? 0
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .help("拖动调整顺序")
+
             ZStack {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(info.accentColor.opacity(0.16))
@@ -161,8 +150,23 @@ struct SettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(info.displayName)
-                    .font(.system(size: 13, weight: .medium))
+                HStack(spacing: 6) {
+                    Text(info.displayName)
+                        .font(.system(size: 13, weight: .medium))
+                    Text(info.isBuiltIn ? "内置" : "自定义")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.secondary.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                    if let customConfig {
+                        Text(customConfig.id)
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
                 if enabled, let snapshot {
                     Text(snapshot.taskState.label)
                         .font(.system(size: 11))
@@ -171,6 +175,12 @@ struct SettingsView: View {
                     Text("已禁用")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                }
+                if let customConfig {
+                    Text("关键词: \(customConfig.processKeywords.joined(separator: ", "))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
 
@@ -184,66 +194,52 @@ struct SettingsView: View {
                 .controlSize(.small)
             }
 
+            if let customConfig {
+                Button("编辑") {
+                    editingConfig = customConfig
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button {
+                    configToDelete = customConfig
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.borderless)
+                .help("删除")
+            }
+
+            HStack(spacing: 2) {
+                Button {
+                    store.moveProvider(id: info.id, by: -1)
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(index == 0)
+                .help("上移")
+
+                Button {
+                    store.moveProvider(id: info.id, by: 1)
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(index == rows.count - 1)
+                .help("下移")
+            }
+
             Toggle("", isOn: Binding(
                 get: { store.isProviderEnabled(info.id) },
                 set: { store.setProviderEnabled(info.id, enabled: $0) }
-            ))
-            .labelsHidden()
-            .toggleStyle(.switch)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func customRow(_ config: CustomProviderConfig) -> some View {
-        let accent = Color(hex: config.accentHex ?? "F59E0B")
-        return HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(accent.opacity(0.16))
-                    .frame(width: 28, height: 28)
-                Image(systemName: config.iconName ?? "cpu")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(accent)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(config.displayName)
-                        .font(.system(size: 13, weight: .medium))
-                    Text(config.id)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color.secondary.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-                Text("关键词: \(config.processKeywords.joined(separator: ", "))")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer()
-
-            Button("编辑") {
-                editingConfig = config
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-
-            Button {
-                configToDelete = config
-            } label: {
-                Image(systemName: "trash")
-                    .foregroundStyle(.red)
-            }
-            .buttonStyle(.borderless)
-            .help("删除")
-
-            Toggle("", isOn: Binding(
-                get: { store.isProviderEnabled(config.id) },
-                set: { store.setProviderEnabled(config.id, enabled: $0) }
             ))
             .labelsHidden()
             .toggleStyle(.switch)

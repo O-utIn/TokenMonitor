@@ -4,6 +4,8 @@ struct FloatingHUDView: View {
     @ObservedObject var store: MonitorStore
     var onHide: () -> Void
     var onOpenSettings: () -> Void = {}
+    var onResize: (CGSize) -> Void = { _ in }
+    var onResizeEnd: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,8 +22,9 @@ struct FloatingHUDView: View {
                         }
                     }
                     .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .top)
                 }
-                .frame(minHeight: 220, idealHeight: 310, maxHeight: 380)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 Divider()
                     .opacity(0.35)
@@ -29,7 +32,7 @@ struct FloatingHUDView: View {
                 footerBar
             }
         }
-        .frame(width: 310)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
@@ -104,15 +107,20 @@ struct FloatingHUDView: View {
     }
 
     private var footerBar: some View {
-        HStack {
+        HStack(spacing: 4) {
             Text("更新于 \(store.lastRefreshDate.formatted(date: .omitted, time: .shortened))")
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
 
-            Spacer()
+            Spacer(minLength: 0)
+
+            ResizeGripView(onDrag: onResize, onDragEnd: onResizeEnd)
+                .frame(width: 18, height: 18)
+                .help("拖拽调整浮窗大小")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
     }
 }
 

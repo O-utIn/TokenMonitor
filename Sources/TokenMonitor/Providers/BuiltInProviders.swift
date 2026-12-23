@@ -276,11 +276,69 @@ final class CodexProvider: ToolProvider {
     }
 }
 
+/// WorkBuddy 两版共用的取数/回退逻辑：
+/// 1. 手动覆盖文件（`~/.config/tokenmonitor/workbuddy_*_quota.json`）优先，保留原有能力；
+/// 2. 经客户端本地 IPC（wbipc）实时读取积分额度；
+/// 3. 拉不到数据时沿用上次成功值（内存 -> 磁盘缓存），不把界面清空成占位。
+final class WorkBuddyQuotaResolver {
+    let instance: WorkBuddyInstance
+    private var lastValidQuota: QuotaInfo?
+
+    init(instance: WorkBuddyInstance) {
+        self.instance = instance
+    }
+
+    private var overridePaths: [String] {
+        let base = NSHomeDirectory() + "/.config/tokenmonitor/"
+        switch instance {
+        case .cn: return [base + "workbuddy_cn_quota.json", base + "workbuddy_quota.json"]
+        case .ai: return [base + "workbuddy_ai_quota.json"]
+        }
+    }
+
+    func fetchQuota() async -> QuotaInfo? {
+        for path in overridePaths {
+            if let cached = CustomConfigProvider.readQuotaFile(at: path) {
+                lastValidQuota = cached
+                return cached
+            }
+        }
+
+        let result = await WorkBuddyQuotaService.fetchQuota(instance: instance)
+        if let quota = result.quota {
+            lastValidQuota = quota
+            WorkBuddyQuotaService.saveLastQuota(quota, for: instance)
+            return quota
+        }
+
+        if let lastValidQuota {
+            return lastValidQuota
+        }
+        if let diskCached = WorkBuddyQuotaService.loadLastQuota(for: instance) {
+            lastValidQuota = diskCached
+            return diskCached
+        }
+
+        return QuotaInfo(
+            used: nil,
+            limit: nil,
+            remaining: nil,
+            unit: .credits,
+            modelName: instance.fallbackModelName,
+            resetDescription: nil,
+            statusMessage: result.failureReason ?? "等待 WorkBuddy 启动",
+            subQuotas: nil,
+            lastUpdated: Date()
+        )
+    }
+}
+
 final class WorkBuddyCNProvider: ToolProvider {
     let id = "workbuddy_cn"
     let displayName = "WorkBuddy (国内版)"
     let iconName = "person.crop.circle.badge.checkmark"
     let accentColor = Color(hex: "8B5CF6")
+    private let resolver = WorkBuddyQuotaResolver(instance: .cn)
 
     func fetchStatus() async -> (ToolTaskState, String?) {
         let all = await ProcessProbe.findProcesses(matching: ["workbuddy", "WorkBuddy"])
@@ -292,24 +350,7 @@ final class WorkBuddyCNProvider: ToolProvider {
     }
 
     func fetchQuota() async -> QuotaInfo? {
-        let cnPath = NSHomeDirectory() + "/.config/tokenmonitor/workbuddy_cn_quota.json"
-        if let cached = CustomConfigProvider.readQuotaFile(at: cnPath) {
-            return cached
-        }
-        let legacyPath = NSHomeDirectory() + "/.config/tokenmonitor/workbuddy_quota.json"
-        if let cached = CustomConfigProvider.readQuotaFile(at: legacyPath) {
-            return cached
-        }
-        return QuotaInfo(
-            used: nil,
-            limit: nil,
-            remaining: nil,
-            unit: .tokens,
-            modelName: "国内版",
-            resetDescription: nil,
-            statusMessage: "等待额度数据源接入",
-            lastUpdated: Date()
-        )
+        await resolver.fetchQuota()
     }
 }
 
@@ -422,6 +463,7 @@ final class WorkBuddyAIProvider: ToolProvider {
     let displayName = "WorkBuddy AI (海外版)"
     let iconName = "globe.asia.australia.fill"
     let accentColor = Color(hex: "06B6D4")
+    private let resolver = WorkBuddyQuotaResolver(instance: .ai)
 
     func fetchStatus() async -> (ToolTaskState, String?) {
         let processes = await ProcessProbe.findProcesses(matching: ["workbuddy ai", "workbuddy-ai", "workbuddyai", "WorkBuddy AI"])
@@ -429,19 +471,6 @@ final class WorkBuddyAIProvider: ToolProvider {
     }
 
     func fetchQuota() async -> QuotaInfo? {
-        let cachePath = NSHomeDirectory() + "/.config/tokenmonitor/workbuddy_ai_quota.json"
-        if let cached = CustomConfigProvider.readQuotaFile(at: cachePath) {
-            return cached
-        }
-        return QuotaInfo(
-            used: nil,
-            limit: nil,
-            remaining: nil,
-            unit: .tokens,
-            modelName: "海外版",
-            resetDescription: nil,
-            statusMessage: "等待额度数据源接入",
-            lastUpdated: Date()
-        )
+        await resolver.fetchQuota()
     }
 }

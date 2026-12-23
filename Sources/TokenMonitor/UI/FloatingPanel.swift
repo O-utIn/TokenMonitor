@@ -2,6 +2,9 @@ import AppKit
 import SwiftUI
 
 final class FloatingPanel: NSPanel {
+    static let minimumSize = NSSize(width: 260, height: 180)
+    static let maximumSize = NSSize(width: 640, height: 900)
+
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
@@ -18,6 +21,8 @@ final class FloatingPanel: NSPanel {
         self.hasShadow = false
         self.isMovableByWindowBackground = true
         self.hidesOnDeactivate = false
+        self.minSize = Self.minimumSize
+        self.maxSize = Self.maximumSize
     }
 
     override var canBecomeKey: Bool { true }

@@ -9,6 +9,14 @@ struct BuiltInProviderInfo: Identifiable {
     let accentColor: Color
 }
 
+struct ProviderRowInfo: Identifiable {
+    let id: String
+    let displayName: String
+    let iconName: String
+    let accentColor: Color
+    let isBuiltIn: Bool
+}
+
 @MainActor
 final class MonitorStore: ObservableObject {
     @Published var snapshots: [ToolSnapshot] = []
@@ -17,8 +25,11 @@ final class MonitorStore: ObservableObject {
     @Published var lastRefreshDate: Date = Date()
     @Published var disabledProviderIDs: Set<String> = []
     @Published var customConfigs: [CustomProviderConfig] = []
+    /// 用户自定义的展示顺序（工具 id 列表），持久化在 UserDefaults。
+    @Published var providerOrder: [String] = []
 
     private static let disabledKey = "TokenMonitor.disabledProviderIDs"
+    private static let orderKey = "TokenMonitor.providerOrder"
 
     let builtInProviders: [ToolProvider] = [
         AntigravityProvider(),
@@ -39,6 +50,20 @@ final class MonitorStore: ObservableObject {
         }
     }
 
+    /// 设置页展示的所有工具（内置 + 自定义），按用户自定义顺序排列。
+    var providerRows: [ProviderRowInfo] {
+        let builtInIDs = Set(builtInProviders.map(\.id))
+        return allOrderedProviders.map { provider in
+            ProviderRowInfo(
+                id: provider.id,
+                displayName: provider.displayName,
+                iconName: provider.iconName,
+                accentColor: provider.accentColor,
+                isBuiltIn: builtInIDs.contains(provider.id)
+            )
+        }
+    }
+
     @Published var statusInterval: TimeInterval = 3.0 {
         didSet { restartTimers() }
     }
@@ -47,12 +72,15 @@ final class MonitorStore: ObservableObject {
     }
 
     private var providers: [ToolProvider] = []
+    /// 全部工具（含已禁用），按用户顺序排列，供设置页排序使用。
+    private var allOrderedProviders: [ToolProvider] = []
     private var statusTimer: Timer?
     private var quotaTimer: Timer?
 
     init() {
         let saved = UserDefaults.standard.stringArray(forKey: Self.disabledKey) ?? []
         self.disabledProviderIDs = Set(saved)
+        self.providerOrder = UserDefaults.standard.stringArray(forKey: Self.orderKey) ?? []
         reloadProviders()
         restartTimers()
         Task {
@@ -87,7 +115,52 @@ final class MonitorStore: ObservableObject {
         try CustomConfigProvider.deleteCustomConfig(id: id)
         disabledProviderIDs.remove(id)
         UserDefaults.standard.set(Array(disabledProviderIDs), forKey: Self.disabledKey)
+        providerOrder.removeAll { $0 == id }
+        UserDefaults.standard.set(providerOrder, forKey: Self.orderKey)
         reloadProviders()
+    }
+
+    // MARK: - 展示顺序
+
+    /// 将工具列表按用户保存的顺序排序；未记录过的新工具保持默认位置（追加到末尾）。
+    private func applyUserOrder(_ list: [ToolProvider]) -> [ToolProvider] {
+        let orderIndex = Dictionary(providerOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return list.enumerated().sorted { lhs, rhs in
+            let li = orderIndex[lhs.element.id] ?? Int.max
+            let ri = orderIndex[rhs.element.id] ?? Int.max
+            if li != ri { return li < ri }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
+    /// 保存新的工具顺序并立即刷新浮窗。
+    func setProviderOrder(_ ids: [String]) {
+        let allIDs = Set(allOrderedProviders.map(\.id))
+        // 只保留仍然存在的 id，并补齐缺失的 id（避免丢工具）
+        var cleaned = ids.filter { allIDs.contains($0) }
+        for id in allOrderedProviders.map(\.id) where !cleaned.contains(id) {
+            cleaned.append(id)
+        }
+        providerOrder = cleaned
+        UserDefaults.standard.set(cleaned, forKey: Self.orderKey)
+        reloadProviders()
+    }
+
+    /// 列表拖拽排序（对应 SwiftUI `.onMove`）。
+    func moveProviders(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var ids = providerRows.map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        setProviderOrder(ids)
+    }
+
+    /// 上移 / 下移一位（direction 为 -1 上移，+1 下移）。
+    func moveProvider(id: String, by direction: Int) {
+        var ids = providerRows.map(\.id)
+        guard let index = ids.firstIndex(of: id) else { return }
+        let target = index + direction
+        guard target >= 0, target < ids.count else { return }
+        ids.swapAt(index, target)
+        setProviderOrder(ids)
     }
 
     func reloadProviders() {
@@ -97,7 +170,10 @@ final class MonitorStore: ObservableObject {
         var allProviders: [ToolProvider] = builtInProviders
         allProviders.append(contentsOf: loadedCustom.map { CustomConfigProvider(config: $0) })
 
-        let enabledProviders = allProviders.filter { !disabledProviderIDs.contains($0.id) }
+        let orderedProviders = applyUserOrder(allProviders)
+        self.allOrderedProviders = orderedProviders
+
+        let enabledProviders = orderedProviders.filter { !disabledProviderIDs.contains($0.id) }
         self.providers = enabledProviders
 
         // Preserve existing snapshots where possible

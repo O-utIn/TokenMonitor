@@ -20,7 +20,9 @@ public enum QuotaUnit
     [JsonPropertyName("requests")]
     Requests,
     [JsonPropertyName("percentage")]
-    Percentage
+    Percentage,
+    [JsonPropertyName("credits")]
+    Credits
 }
 
 public static class ToolModelsExtensions
@@ -51,6 +53,9 @@ public static class ToolModelsExtensions
         QuotaUnit.Usd => $"${value:F2}",
         QuotaUnit.Requests => $"{value:F0} req",
         QuotaUnit.Percentage => $"{value:F0}%",
+        QuotaUnit.Credits when value >= 100_000 => $"{value / 1_000:F1}K",
+        QuotaUnit.Credits when value >= 100 => $"{value:F0}",
+        QuotaUnit.Credits => $"{value:F1}",
         _ => $"{value:F0}"
     };
 }

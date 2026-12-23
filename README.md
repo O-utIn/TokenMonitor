@@ -5,13 +5,15 @@
 ## 核心特性
 
 - **菜单栏 + 悬浮窗 HUD**：无 Dock 图标的轻量级常驻体验，支持点击菜单栏图标快速显示/隐藏浮窗。
+- **可调浮窗尺寸**：拖动浮窗右下角的手柄即可放大/缩小（宽 260–640、高 180–900，自动限制在屏幕可见区域内），尺寸会被记住，重启后自动恢复。
 - **内置主流工具监控**：
   - **Antigravity**：自动探测 `~/.local/bin/agy`、`/opt/homebrew/bin/agy`、`/usr/local/bin/agy` 并获取额度与重置时间。
   - **Codex**：自动解析 `~/.codex/sessions` 会话用量与限额。
-  - **WorkBuddy（国内版 / 海外版）**：支持本地配额文件监控。
+  - **WorkBuddy（国内版 / 海外版）**：自动读取客户端本地 IPC（wbipc）获取实时积分额度与重置时间；客户端未启动时沿用上次缓存值。也支持 `~/.config/tokenmonitor/workbuddy_cn_quota.json` / `workbuddy_ai_quota.json` 手动覆盖。
   - **DeepSeekHarness**：支持通过设置页面直接配置 `DEEPSEEK_API_KEY`（保存至 `~/.config/tokenmonitor/deepseek_api_key`）并查询账户余额。
 - **可视化设置页面**：
   - 支持一键启用/禁用内置工具（状态持久化至 `UserDefaults`）。
+  - 支持自定义工具在浮窗中的展示顺序：在「工具与展示顺序」列表中拖动行或点击 ↑ ↓ 按钮即可调整（内置与自定义工具可混排），顺序会自动保存并同步到浮窗。
   - 支持通过表单新增、编辑、删除自定义工具，兼容 `~/.config/tokenmonitor/providers/*.json`。
   - 内置「测试配额命令 / 文件」功能，可实时预览 JSON 解析结果。
 
@@ -47,6 +49,16 @@ dotnet run
 # 或发布为单文件独立可执行程序（无需目标机器安装 .NET）
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
+
+## WorkBuddy 额度来源
+
+WorkBuddy 两版客户端（海外版 `WorkBuddy AI`、中国大陆版 `WorkBuddy`）都不会把积分额度写到磁盘，但各自在本地开了一条受保护的 IPC（`wbipc`），并注册了通用 HTTP 转发管道 `wb.request`。TokenMonitor 直接以只读方式调用这条管道：
+
+- 发现文件：`~/.workbuddy/wbipc/endpoint.json`（国内版）、`~/.workbuddy-ai/wbipc/endpoint.json`（海外版）；Windows 上为 `%USERPROFILE%\.workbuddy(-ai)\wbipc\endpoint.json`，传输为命名管道。
+- 握手：`session_hello → session_challenge → HMAC-SHA256(ticket, transcript) → session_hello_ack`，只使用端点文件里的 `ticket`，不读取、不保存登录 token。
+- 取数：`POST /billing/meter/get-user-resource-summary` 汇总积分包；企业账号改走 `POST /billing/meter/get-enterprise-user-usage`（`limit_num = -1` 表示不限额）；再按需查询套餐周期结束时间作为「重置时间」。
+- 回退：客户端未启动或未登录时沿用上次成功值（内存 → `~/.config/tokenmonitor/workbuddy_*_last_quota.json`），不会把界面清空。
+- 手动覆盖：仍可放置 `~/.config/tokenmonitor/workbuddy_cn_quota.json` / `workbuddy_ai_quota.json` 强制指定显示内容。
 
 ## 自定义工具配置
 

@@ -40,6 +40,7 @@ enum QuotaUnit: String, Codable {
     case usd
     case requests
     case percentage
+    case credits
 
     func format(_ value: Double) -> String {
         switch self {
@@ -57,6 +58,14 @@ enum QuotaUnit: String, Codable {
             return String(format: "%.0f req", value)
         case .percentage:
             return String(format: "%.0f%%", value)
+        case .credits:
+            if value >= 100_000 {
+                return String(format: "%.1fK", value / 1_000)
+            } else if value >= 100 {
+                return String(format: "%.0f", value)
+            } else {
+                return String(format: "%.1f", value)
+            }
         }
     }
 }
