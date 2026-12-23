@@ -110,7 +110,7 @@ public static class HudThemeService
 
     private static void SetBrush(ResourceDictionary dict, string key, string hex)
     {
-        var color = (Color)ColorConverter.ConvertFromString(hex);
+        var color = (System.Windows.Media.Color)ColorConverter.ConvertFromString(hex);
         if (dict[key] is SolidColorBrush existing)
         {
             existing.Color = color;
