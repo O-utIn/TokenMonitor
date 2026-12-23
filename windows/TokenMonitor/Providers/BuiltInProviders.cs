@@ -326,7 +326,9 @@ public sealed class AntigravityProvider : IToolProvider
                         rtEl.GetString() is { } rtStr &&
                         DateTimeOffset.TryParse(rtStr, out var resetDto))
                     {
-                        resetDesc = $"重置 {resetDto.ToLocalTime().ToString("ddd HH:mm", zhCulture)}";
+                        // 周额度用具体日期（x月x日），其余窗口保留星期
+                        var fmt = window == "weekly" ? "M月d日 HH:mm" : "ddd HH:mm";
+                        resetDesc = $"重置 {resetDto.ToLocalTime().ToString(fmt, zhCulture)}";
                     }
 
                     subQuotas.Add(new SubQuotaInfo
@@ -739,7 +741,8 @@ public sealed class CodexProvider : IToolProvider
         }
         var dto = DateTimeOffset.FromUnixTimeSeconds((long)ts).ToLocalTime();
         var zhCulture = CultureInfo.GetCultureInfo("zh-CN");
-        var fmt = includeWeekday ? "ddd HH:mm" : "HH:mm";
+        // 周额度用具体日期（x月x日），5 小时窗口只显示时间
+        var fmt = includeWeekday ? "M月d日 HH:mm" : "HH:mm";
         return $"重置 {dto.ToString(fmt, zhCulture)}";
     }
 }

@@ -109,7 +109,8 @@ final class AntigravityProvider: ToolProvider {
                    let resetDate = isoFormatter.date(from: resetStr) {
                     let df = DateFormatter()
                     df.locale = Locale(identifier: "zh_CN")
-                    df.dateFormat = "E HH:mm"
+                    // 周额度用具体日期（x月x日），其余窗口保留星期
+                    df.dateFormat = window == "weekly" ? "M月d日 HH:mm" : "E HH:mm"
                     resetDesc = "重置 \(df.string(from: resetDate))"
                 }
 
@@ -377,7 +378,8 @@ final class CodexProvider: ToolProvider {
     private static func formatResetTime(_ resetDate: Date, includeWeekday: Bool = false) -> String? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = includeWeekday ? "E HH:mm" : "HH:mm"
+        // 周额度用具体日期（x月x日），5 小时窗口只显示时间
+        formatter.dateFormat = includeWeekday ? "M月d日 HH:mm" : "HH:mm"
         return "重置 \(formatter.string(from: resetDate))"
     }
 }
