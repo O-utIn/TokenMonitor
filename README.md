@@ -60,16 +60,6 @@ dotnet run
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
-## WorkBuddy 额度来源
-
-WorkBuddy 两版客户端（海外版 `WorkBuddy AI`、中国大陆版 `WorkBuddy`）都不会把积分额度写到磁盘，但各自在本地开了一条受保护的 IPC（`wbipc`），并注册了通用 HTTP 转发管道 `wb.request`。TokenMonitor 直接以只读方式调用这条管道：
-
-- 发现文件：`~/.workbuddy/wbipc/endpoint.json`（国内版）、`~/.workbuddy-ai/wbipc/endpoint.json`（海外版）；Windows 上为 `%USERPROFILE%\.workbuddy(-ai)\wbipc\endpoint.json`，传输为命名管道。
-- 握手：`session_hello → session_challenge → HMAC-SHA256(ticket, transcript) → session_hello_ack`，只使用端点文件里的 `ticket`，不读取、不保存登录 token。
-- 取数：`POST /billing/meter/get-user-resource-summary` 汇总积分包；企业账号改走 `POST /billing/meter/get-enterprise-user-usage`（`limit_num = -1` 表示不限额）；再按需查询套餐周期结束时间作为「重置时间」。
-- 回退：客户端未启动或未登录时沿用上次成功值（内存 → `~/.config/tokenmonitor/workbuddy_*_last_quota.json`），不会把界面清空。
-- 手动覆盖：仍可放置 `~/.config/tokenmonitor/workbuddy_cn_quota.json` / `workbuddy_ai_quota.json` 强制指定显示内容。
-
 ## 自定义工具配置
 
 自定义工具配置文件存放于 `~/.config/tokenmonitor/providers/<id>.json`，也可以直接在应用的 **设置**（右上角齿轮图标或菜单栏右键 -> 设置...）中可视化添加与测试。
