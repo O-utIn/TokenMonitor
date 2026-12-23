@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TokenMonitor Sprite"
-        Width="52"
-        Height="52"
+        Width="68"
+        Height="68"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -11,7 +11,7 @@
         ShowInTaskbar="False"
         ResizeMode="NoResize">
 
-    <Grid Margin="2">
+    <Grid Margin="10">
         <Ellipse>
             <Ellipse.Fill>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
