@@ -29,6 +29,7 @@ public partial class SettingsWindow : Window
         _store = store;
         _store.SnapshotsUpdated += Store_SnapshotsUpdated;
         InitThemeSelection();
+        StartupToggle.IsChecked = StartupService.IsEnabled();
         RenderProviderOrderList();
     }
 
@@ -45,6 +46,16 @@ public partial class SettingsWindow : Window
         };
         radio.IsChecked = true;
         _loadingTheme = false;
+    }
+
+    private void StartupToggle_Click(object sender, RoutedEventArgs e)
+    {
+        var enabled = StartupToggle.IsChecked == true;
+        if (!StartupService.SetEnabled(enabled))
+        {
+            StartupToggle.IsChecked = !enabled;
+            MessageBox.Show("设置开机自启失败，请检查注册表权限。", "TokenMonitor", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void ThemeRadio_Checked(object sender, RoutedEventArgs e)

@@ -15,6 +15,20 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20,18,20,20">
         <StackPanel>
+            <!-- 启动 -->
+            <Border Style="{StaticResource SettingsCard}">
+                <Grid>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="开机自启" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="登录 Windows 时自动运行 TokenMonitor（仅对当前用户生效）。"
+                                   Foreground="#8B93A1" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                    <ToggleButton x:Name="StartupToggle" Style="{StaticResource ToggleSwitch}"
+                                  HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  Click="StartupToggle_Click"/>
+                </Grid>
+            </Border>
+
             <!-- 外观 -->
             <Border Style="{StaticResource SettingsCard}">
                 <StackPanel>

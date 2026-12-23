@@ -8,10 +8,29 @@ struct SettingsView: View {
     @State private var configToDelete: CustomProviderConfig?
     @State private var errorMessage: String?
     @State private var showDeepSeekKeySheet = false
+    @State private var launchAtLogin = LoginItemService.isEnabled
 
     var body: some View {
         VStack(spacing: 0) {
             List {
+                Section {
+                    Toggle("开机自启", isOn: $launchAtLogin)
+                        .onChange(of: launchAtLogin) { newValue in
+                            do {
+                                try LoginItemService.setEnabled(newValue)
+                            } catch {
+                                launchAtLogin = !newValue
+                                errorMessage = "设置开机自启失败：\(error.localizedDescription)"
+                            }
+                        }
+                } header: {
+                    Text("启动")
+                } footer: {
+                    Text("开启后登录 macOS 时自动运行 TokenMonitor。若在系统设置中手动更改了登录项，可重新打开此页面同步状态。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section {
                     Picker("浮窗主题", selection: $store.hudTheme) {
                         ForEach(HUDTheme.allCases) { theme in
