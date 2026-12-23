@@ -15,6 +15,20 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20,18,20,20">
         <StackPanel>
+            <!-- 桌面精灵 -->
+            <Border Style="{StaticResource SettingsCard}">
+                <Grid>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="桌面精灵" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="开启后桌面显示可拖动的精灵悬浮球：点击精灵展开浮窗，展开时精灵隐身，收起浮窗后精灵重新出现；可拖动精灵调整位置。"
+                                   Foreground="#8B93A1" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                    <ToggleButton x:Name="SpriteToggle" Style="{StaticResource ToggleSwitch}"
+                                  HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  Click="SpriteToggle_Click"/>
+                </Grid>
+            </Border>
+
             <!-- 启动 -->
             <Border Style="{StaticResource SettingsCard}">
                 <Grid>

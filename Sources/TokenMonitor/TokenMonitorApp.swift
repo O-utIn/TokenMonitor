@@ -17,8 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var floatingPanel: FloatingPanel?
     private var settingsWindow: NSWindow?
+    private var spritePanel: SpritePanel?
     private let store = MonitorStore()
     private var themeObserver: NSObjectProtocol?
+    private var spriteObserver: NSObjectProtocol?
 
     private static let panelWidthKey = "TokenMonitor.panelWidth"
     private static let panelHeightKey = "TokenMonitor.panelHeight"
@@ -32,6 +34,81 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupMenuBar()
         setupFloatingPanel()
         observeThemeChanges()
+        observeSpriteChanges()
+        // 精灵开启时启动仅显示精灵，隐藏主浮窗；点击精灵再展开
+        syncPanelAndSprite(initial: true)
+    }
+
+    private func observeSpriteChanges() {
+        spriteObserver = NotificationCenter.default.addObserver(
+            forName: SpriteSettings.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.syncPanelAndSprite(initial: false)
+        }
+    }
+
+    /// 依据精灵开关与浮窗可见状态，同步两者的显隐：
+    /// 精灵开启时，浮窗展开则精灵隐身，浮窗收起则精灵现身。
+    private func syncPanelAndSprite(initial: Bool) {
+        let spriteOn = SpriteSettings.isEnabled
+        if spriteOn {
+            if spritePanel == nil { setupSpritePanel() }
+            if initial {
+                floatingPanel?.orderOut(nil)
+            }
+            let panelShown = floatingPanel?.isVisible == true
+            spritePanel?.appearance = store.hudTheme.nsAppearance
+            if panelShown {
+                spritePanel?.orderOut(nil)
+            } else {
+                spritePanel?.orderFrontRegardless()
+            }
+        } else {
+            spritePanel?.orderOut(nil)
+            spritePanel = nil
+        }
+    }
+
+    private func setupSpritePanel() {
+        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+        let side = SpritePanel.side
+        let origin = SpriteSettings.savedOrigin ?? NSPoint(
+            x: screenFrame.maxX - side - 20,
+            y: screenFrame.maxY - side - 20
+        )
+        let clampedOrigin = NSPoint(
+            x: min(max(origin.x, screenFrame.minX), screenFrame.maxX - side),
+            y: min(max(origin.y, screenFrame.minY), screenFrame.maxY - side)
+        )
+        let panel = SpritePanel(contentRect: NSRect(origin: clampedOrigin, size: NSSize(width: side, height: side)))
+        let container = SpriteContainerView(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        container.onTap = { [weak self] in
+            self?.showPanel()
+        }
+        container.onDragEnd = { origin in
+            SpriteSettings.saveOrigin(origin)
+        }
+        let hosting = NSHostingView(rootView: SpriteContentView(store: self.store))
+        hosting.sizingOptions = []
+        hosting.autoresizingMask = [.width, .height]
+        hosting.frame = container.bounds
+        container.addSubview(hosting)
+        panel.contentView = container
+        panel.appearance = store.hudTheme.nsAppearance
+        self.spritePanel = panel
+    }
+
+    private func showPanel() {
+        floatingPanel?.makeKeyAndOrderFront(nil)
+        floatingPanel?.orderFrontRegardless()
+        syncPanelAndSprite(initial: false)
+    }
+
+    private func hidePanel() {
+        floatingPanel?.orderOut(nil)
+        syncPanelAndSprite(initial: false)
     }
 
     private func observeThemeChanges() {
@@ -44,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let appearance = theme.nsAppearance
             self.floatingPanel?.appearance = appearance
             self.settingsWindow?.appearance = appearance
+            self.spritePanel?.appearance = appearance
         }
     }
 
@@ -94,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hudView = FloatingHUDView(
             store: store,
             onHide: { [weak self] in
-                self?.floatingPanel?.orderOut(nil)
+                self?.hidePanel()
             },
             onOpenSettings: { [weak self] in
                 self?.openSettings()
@@ -157,10 +235,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func togglePanel() {
         guard let panel = floatingPanel else { return }
         if panel.isVisible {
-            panel.orderOut(nil)
+            hidePanel()
         } else {
-            panel.makeKeyAndOrderFront(nil)
-            panel.orderFrontRegardless()
+            showPanel()
         }
     }
 

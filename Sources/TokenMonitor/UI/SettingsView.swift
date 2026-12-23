@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var errorMessage: String?
     @State private var showDeepSeekKeySheet = false
     @State private var launchAtLogin = LoginItemService.isEnabled
+    @State private var spriteEnabled = SpriteSettings.isEnabled
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,6 +28,19 @@ struct SettingsView: View {
                     Text("启动")
                 } footer: {
                     Text("开启后登录 macOS 时自动运行 TokenMonitor。若在系统设置中手动更改了登录项，可重新打开此页面同步状态。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section {
+                    Toggle("桌面精灵", isOn: $spriteEnabled)
+                        .onChange(of: spriteEnabled) { newValue in
+                            SpriteSettings.isEnabled = newValue
+                        }
+                } header: {
+                    Text("精灵")
+                } footer: {
+                    Text("开启后桌面上显示可拖动的精灵悬浮球：点击精灵展开浮窗，展开时精灵自动隐身，收起浮窗后精灵重新出现。可拖动精灵调整位置。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

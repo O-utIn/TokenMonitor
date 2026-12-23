@@ -8,6 +8,7 @@ public partial class App : System.Windows.Application
 {
     private Forms.NotifyIcon? _trayIcon;
     private FloatingHudWindow? _hudWindow;
+    private SpriteWindow? _spriteWindow;
     private SettingsWindow? _settingsWindow;
     private MonitorStore? _store;
 
@@ -26,13 +27,14 @@ public partial class App : System.Windows.Application
         try
         {
             _store = new MonitorStore();
-            _hudWindow = new FloatingHudWindow(_store, OpenSettings)
+            _hudWindow = new FloatingHudWindow(_store, OpenSettings, HideHud)
             {
                 Icon = IconHelper.CreateWindowIcon()
             };
 
             InitializeTrayIcon();
-            _hudWindow.Show();
+            SpriteSettings.Changed += () => Dispatcher.Invoke(SyncPanelAndSprite);
+            SyncPanelAndSprite(initial: true);
         }
         catch (Exception ex)
         {
@@ -101,17 +103,51 @@ public partial class App : System.Windows.Application
         };
     }
 
+    private void ShowHud()
+    {
+        if (_hudWindow is null) return;
+        _hudWindow.Show();
+        _hudWindow.Activate();
+        SyncPanelAndSprite();
+    }
+
+    private void HideHud()
+    {
+        _hudWindow?.Hide();
+        SyncPanelAndSprite();
+    }
+
     private void ToggleHud()
     {
         if (_hudWindow is null) return;
-        if (_hudWindow.IsVisible)
+        if (_hudWindow.IsVisible) HideHud();
+        else ShowHud();
+    }
+
+    /// <summary>精灵开启时，浮窗展开则精灵隐身，浮窗收起则精灵现身。</summary>
+    private void SyncPanelAndSprite(bool initial = false)
+    {
+        if (SpriteSettings.IsEnabled)
         {
-            _hudWindow.Hide();
+            if (_spriteWindow is null && _store is not null)
+            {
+                _spriteWindow = new SpriteWindow(_store, ShowHud)
+                {
+                    Icon = IconHelper.CreateWindowIcon()
+                };
+            }
+            if (initial && _hudWindow is not null && _hudWindow.IsVisible)
+            {
+                _hudWindow.Hide();
+            }
+            if (_hudWindow?.IsVisible == true) _spriteWindow?.Hide();
+            else _spriteWindow?.Show();
         }
         else
         {
-            _hudWindow.Show();
-            _hudWindow.Activate();
+            _spriteWindow?.Hide();
+            _spriteWindow?.Close();
+            _spriteWindow = null;
         }
     }
 

@@ -30,6 +30,7 @@ public partial class SettingsWindow : Window
         _store.SnapshotsUpdated += Store_SnapshotsUpdated;
         InitThemeSelection();
         StartupToggle.IsChecked = StartupService.IsEnabled();
+        SpriteToggle.IsChecked = SpriteSettings.IsEnabled;
         RenderProviderOrderList();
     }
 
@@ -46,6 +47,11 @@ public partial class SettingsWindow : Window
         };
         radio.IsChecked = true;
         _loadingTheme = false;
+    }
+
+    private void SpriteToggle_Click(object sender, RoutedEventArgs e)
+    {
+        SpriteSettings.SetEnabled(SpriteToggle.IsChecked == true);
     }
 
     private void StartupToggle_Click(object sender, RoutedEventArgs e)

@@ -18,6 +18,7 @@ public partial class FloatingHudWindow : Window
 {
     private readonly MonitorStore _store;
     private readonly Action _openSettings;
+    private readonly Action _onHide;
 
     private static string SizeSettingsPath => System.IO.Path.Combine(CustomConfigProvider.ConfigRootDir, "hud_size.json");
 
@@ -27,11 +28,12 @@ public partial class FloatingHudWindow : Window
         public double Height { get; set; }
     }
 
-    public FloatingHudWindow(MonitorStore store, Action openSettings)
+    public FloatingHudWindow(MonitorStore store, Action openSettings, Action onHide)
     {
         InitializeComponent();
         _store = store;
         _openSettings = openSettings;
+        _onHide = onHide;
 
         ApplySavedSize();
         HudThemeService.ApplyTo(Resources);
@@ -142,7 +144,7 @@ public partial class FloatingHudWindow : Window
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => _openSettings();
 
-    private void HideButton_Click(object sender, RoutedEventArgs e) => Hide();
+    private void HideButton_Click(object sender, RoutedEventArgs e) => _onHide();
 
     private void RenderSnapshots()
     {
