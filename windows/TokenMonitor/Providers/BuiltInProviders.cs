@@ -419,9 +419,11 @@ public sealed class CodexProvider : IToolProvider
         var hasSessionsDir = Directory.Exists(Path.Combine(codexDir, "sessions"));
         var message = !hasConfig
             ? "未检测到 ~/.codex"
-            : hasSessionsDir
-                ? "已配置 (~/.codex)，暂无会话用量"
-                : "已配置 (~/.codex)，未找到 sessions 目录";
+            : !IsLoggedIn(codexDir)
+                ? "Codex 未登录，请先运行 codex login"
+                : hasSessionsDir
+                    ? "已配置 (~/.codex)，暂无会话用量"
+                    : "已配置 (~/.codex)，未找到 sessions 目录";
 
         return Task.FromResult<QuotaInfo?>(new QuotaInfo
         {
@@ -432,6 +434,45 @@ public sealed class CodexProvider : IToolProvider
         });
     }
 
+    /// <summary>通过 auth.json 判断是否已登录（存在 API Key 或任一 OAuth token）。</summary>
+    internal static bool IsLoggedIn(string codexHome)
+    {
+        try
+        {
+            var authPath = Path.Combine(codexHome, "auth.json");
+            if (!File.Exists(authPath)) return false;
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(authPath));
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+
+            if (root.TryGetProperty("OPENAI_API_KEY", out var keyEl) &&
+                keyEl.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(keyEl.GetString()))
+            {
+                return true;
+            }
+
+            if (root.TryGetProperty("tokens", out var tokens) && tokens.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var name in new[] { "id_token", "access_token", "refresh_token" })
+                {
+                    if (tokens.TryGetProperty(name, out var value) &&
+                        value.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrWhiteSpace(value.GetString()))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Corrupt or unreadable auth file: treat as not logged in
+        }
+        return false;
+    }
+
     internal static string DescribeEnvironment()
     {
         var sb = new StringBuilder();
@@ -439,6 +480,7 @@ public sealed class CodexProvider : IToolProvider
         var codexHome = ResolveCodexHome();
         sb.AppendLine($"CODEX_HOME env: {env ?? "(not set)"}");
         sb.AppendLine($"resolved codex dir: {codexHome} (exists={Directory.Exists(codexHome)})");
+        sb.AppendLine($"logged in (auth.json): {(Directory.Exists(codexHome) && IsLoggedIn(codexHome))}");
 
         if (Directory.Exists(codexHome))
         {

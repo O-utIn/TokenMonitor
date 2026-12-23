@@ -160,8 +160,18 @@ final class CodexProvider: ToolProvider {
             return sessionQuota
         }
 
-        let codexDir = NSHomeDirectory() + "/.codex"
-        let hasConfig = FileManager.default.fileExists(atPath: codexDir)
+        let codexDir = Self.codexHomeDir()
+        let fm = FileManager.default
+        let message: String
+        if !fm.fileExists(atPath: codexDir) {
+            message = "未检测到 ~/.codex"
+        } else if !Self.isLoggedIn(codexDir: codexDir) {
+            message = "Codex 未登录，请先运行 codex login"
+        } else if !fm.fileExists(atPath: codexDir + "/sessions") {
+            message = "已配置 (~/.codex)，未找到 sessions 目录"
+        } else {
+            message = "已配置 (~/.codex)，暂无会话用量"
+        }
         return QuotaInfo(
             used: nil,
             limit: nil,
@@ -169,13 +179,42 @@ final class CodexProvider: ToolProvider {
             unit: .tokens,
             modelName: "OpenAI Codex",
             resetDescription: nil,
-            statusMessage: hasConfig ? "已配置 (~/.codex)，暂无会话用量" : "未检测到 ~/.codex",
+            statusMessage: message,
             lastUpdated: Date()
         )
     }
 
+    /// Codex 数据目录：优先 CODEX_HOME 环境变量，否则 ~/.codex。
+    private static func codexHomeDir() -> String {
+        if let env = ProcessInfo.processInfo.environment["CODEX_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !env.isEmpty {
+            return env
+        }
+        return NSHomeDirectory() + "/.codex"
+    }
+
+    /// 通过 ~/.codex/auth.json 判断是否已登录（存在 API Key 或任一 OAuth token）。
+    private static func isLoggedIn(codexDir: String) -> Bool {
+        let authPath = codexDir + "/auth.json"
+        guard let data = FileManager.default.contents(atPath: authPath),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return false
+        }
+        if let apiKey = json["OPENAI_API_KEY"] as? String, !apiKey.isEmpty {
+            return true
+        }
+        if let tokens = json["tokens"] as? [String: Any] {
+            for key in ["id_token", "access_token", "refresh_token"] {
+                if let value = tokens[key] as? String, !value.isEmpty {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private static func parseLatestCodexSessionQuota() -> QuotaInfo? {
-        let sessionsDir = NSHomeDirectory() + "/.codex/sessions"
+        let sessionsDir = codexHomeDir() + "/sessions"
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(atPath: sessionsDir) else { return nil }
 
