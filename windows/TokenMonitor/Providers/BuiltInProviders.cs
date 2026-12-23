@@ -763,7 +763,7 @@ public sealed class WorkBuddyCNProvider : IToolProvider
             var lower = p.Name.ToLowerInvariant();
             return !lower.Contains("workbuddy ai") && !lower.Contains("workbuddy-ai") && !lower.Contains("workbuddyai");
         }).ToList();
-        return ProcessProbe.EvaluateState(cnOnly, activeCpuThreshold: 5.0, stateKey: Id);
+        return WorkBuddySessionActivity.EvaluateState(cnOnly, WorkBuddyInstance.CN, Id);
     }
 
     public Task<QuotaInfo?> FetchQuotaAsync() => _resolver.FetchQuotaAsync();
@@ -780,7 +780,7 @@ public sealed class WorkBuddyAIProvider : IToolProvider
     public async Task<(ToolTaskState State, string? Summary)> FetchStatusAsync()
     {
         var processes = await ProcessProbe.FindProcessesAsync(["workbuddy ai", "workbuddy-ai", "workbuddyai"]);
-        return ProcessProbe.EvaluateState(processes, activeCpuThreshold: 5.0, stateKey: Id);
+        return WorkBuddySessionActivity.EvaluateState(processes, WorkBuddyInstance.AI, Id);
     }
 
     public Task<QuotaInfo?> FetchQuotaAsync() => _resolver.FetchQuotaAsync();

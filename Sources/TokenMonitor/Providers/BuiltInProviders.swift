@@ -454,7 +454,7 @@ final class WorkBuddyCNProvider: ToolProvider {
             let lower = proc.command.lowercased()
             return !lower.contains("workbuddy ai") && !lower.contains("workbuddy-ai") && !lower.contains("workbuddyai")
         }
-        return ProcessProbe.evaluateState(processes: cnOnly, activeCpuThreshold: 5.0, stateKey: id)
+        return WorkBuddySessionActivity.evaluateState(processes: cnOnly, instance: .cn, stateKey: id)
     }
 
     func fetchQuota() async -> QuotaInfo? {
@@ -575,7 +575,7 @@ final class WorkBuddyAIProvider: ToolProvider {
 
     func fetchStatus() async -> (ToolTaskState, String?) {
         let processes = await ProcessProbe.findProcesses(matching: ["workbuddy ai", "workbuddy-ai", "workbuddyai", "WorkBuddy AI"])
-        return ProcessProbe.evaluateState(processes: processes, activeCpuThreshold: 5.0, stateKey: id)
+        return WorkBuddySessionActivity.evaluateState(processes: processes, instance: .ai, stateKey: id)
     }
 
     func fetchQuota() async -> QuotaInfo? {
