@@ -221,14 +221,14 @@ struct ToolCardView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if let ratio = quota.remainingRatio {
+                            if quota.showsProgress, let ratio = quota.remainingRatio {
                                 Text("\(Int(ratio * 100))%")
                                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(ratio < 0.2 ? .red : .secondary)
                             }
                         }
 
-                        if let ratio = quota.remainingRatio {
+                        if quota.showsProgress, let ratio = quota.remainingRatio {
                             GeometryReader { geo in
                                 ZStack(alignment: .leading) {
                                     Capsule()

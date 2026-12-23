@@ -283,7 +283,7 @@ public partial class FloatingHudWindow : Window
             }
             else
             {
-                var ratio = quota.RemainingRatio;
+                var ratio = quota.ShowsProgress ? quota.RemainingRatio : null;
                 var isLow = ratio is < 0.2;
                 var pctText = ratio is { } r ? $"{(int)(r * 100)}%" : null;
                 root.Children.Add(BuildQuotaRow(

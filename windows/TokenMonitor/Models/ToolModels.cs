@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace TokenMonitor.Models;
@@ -54,10 +55,16 @@ public static class ToolModelsExtensions
         QuotaUnit.Requests => $"{value:F0} req",
         QuotaUnit.Percentage => $"{value:F0}%",
         QuotaUnit.Credits when value >= 100_000 => $"{value / 1_000:F1}K",
-        QuotaUnit.Credits when value >= 100 => $"{value:F0}",
-        QuotaUnit.Credits => $"{value:F1}",
+        // 积分保留一位小数，整数时不显示多余的 .0
+        QuotaUnit.Credits => FormatCredits(value),
         _ => $"{value:F0}"
     };
+
+    private static string FormatCredits(double value)
+    {
+        var text = value.ToString("F1", CultureInfo.InvariantCulture);
+        return text.EndsWith(".0", StringComparison.Ordinal) ? text[..^2] : text;
+    }
 }
 
 public sealed class SubQuotaInfo
@@ -99,6 +106,9 @@ public sealed class QuotaInfo
         }
     }
 
+    /// <summary>积分（WorkBuddy）只展示余额，不展示上限与占比。</summary>
+    public bool ShowsProgress => Unit != QuotaUnit.Credits;
+
     public string PrimaryDisplayText
     {
         get
@@ -106,6 +116,22 @@ public sealed class QuotaInfo
             if (!string.IsNullOrWhiteSpace(StatusMessage))
             {
                 return StatusMessage;
+            }
+            if (Unit == QuotaUnit.Credits)
+            {
+                if (Remaining is { } remCredits)
+                {
+                    return $"积分余额：{Unit.FormatValue(remCredits)}";
+                }
+                if (Used is { } usedCredits && Limit is { } limCredits)
+                {
+                    return $"积分余额：{Unit.FormatValue(Math.Max(limCredits - usedCredits, 0))}";
+                }
+                if (Used is { } usedOnlyCredits)
+                {
+                    return $"已用 {Unit.FormatValue(usedOnlyCredits)}";
+                }
+                return "暂无额度数据";
             }
             if (Remaining is { } rem && Limit is { } lim)
             {

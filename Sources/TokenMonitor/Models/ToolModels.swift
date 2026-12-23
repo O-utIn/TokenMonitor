@@ -61,11 +61,10 @@ enum QuotaUnit: String, Codable {
         case .credits:
             if value >= 100_000 {
                 return String(format: "%.1fK", value / 1_000)
-            } else if value >= 100 {
-                return String(format: "%.0f", value)
-            } else {
-                return String(format: "%.1f", value)
             }
+            // 积分保留一位小数，整数时不显示多余的 .0
+            let text = String(format: "%.1f", value)
+            return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
         }
     }
 }
@@ -101,9 +100,24 @@ struct QuotaInfo: Codable {
         return nil
     }
 
+    /// 积分（WorkBuddy）只展示余额，不展示上限与占比。
+    var showsProgress: Bool { unit != .credits }
+
     var primaryDisplayText: String {
         if let statusMessage, !statusMessage.isEmpty {
             return statusMessage
+        }
+        if unit == .credits {
+            if let remaining {
+                return "积分余额：\(unit.format(remaining))"
+            }
+            if let used, let limit {
+                return "积分余额：\(unit.format(max(limit - used, 0)))"
+            }
+            if let used {
+                return "已用 \(unit.format(used))"
+            }
+            return "暂无额度数据"
         }
         if let remaining, let limit {
             return "\(unit.format(remaining)) / \(unit.format(limit))"
